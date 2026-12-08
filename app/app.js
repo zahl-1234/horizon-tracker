@@ -1857,6 +1857,23 @@
   const RACE_NAME = Object.fromEntries(RACE_TYPES);
   const codeState = { race: 'all', cls: 'all', type: '', yFrom: '', yTo: '', q: '', mine: false, shown: 30 };
 
+  // Rangfolge nach LogikJs eigener Einstufung (aus seiner Online-Bestenliste und Wörtern in Tune-Name/Notiz abgeleitet):
+  // 1 Top-Pick (Liste „Online Racing Tune Picks“) · 2 Meta · 3 sehr stark · 4 stark · 5 ohne Einstufung
+  const TIER_LABEL = { 1: 'Top-Pick', 2: 'Meta', 3: 'Sehr stark', 4: 'Stark' };
+  const tierCache = new Map();
+  function tuneTier(t) {
+    if (tierCache.has(t.code)) return tierCache.get(t.code);
+    const s = `${t.name || ''} ${t.notes || ''}`.toLowerCase();
+    const noOffMeta = s.replace(/off[\s/-]?meta/g, ' '); // „Off Meta“ heißt ausdrücklich nicht Meta
+    const tier = (t.lists || []).includes('Online-Racing-Picks') ? 1
+      : /\bmeta\b/.test(noOffMeta) ? 2
+      : /very strong/.test(s) ? 3
+      : /\bstrong\b/.test(s) ? 4
+      : 5;
+    tierCache.set(t.code, tier);
+    return tier;
+  }
+
   function codeMatches(t) {
     const c = t.carId ? BY_ID.get(t.carId) : null;
     if (codeState.race !== 'all' && !t.types.includes(codeState.race)) return false;
@@ -1882,7 +1899,13 @@
       if (!groups.has(k)) groups.set(k, { car: t.carId ? BY_ID.get(t.carId) : null, text: t.car, tunes: [] });
       groups.get(k).tunes.push(t);
     }
-    const list = [...groups.values()].sort((a, b) => (a.car?._d ?? 1e9) - (b.car?._d ?? 1e9) || a.text.localeCompare(b.text, 'de'));
+    // Rangfolge: innerhalb eines Autos beste Einstufung zuerst; Autos nach ihrem besten Tune, dann Anzahl starker Tunes, dann Garage-Reihenfolge
+    for (const g of groups.values()) {
+      g.tunes.sort((a, b) => tuneTier(a) - tuneTier(b));
+      g.best = tuneTier(g.tunes[0]);
+      g.strong = g.tunes.filter((t) => tuneTier(t) <= 4).length;
+    }
+    const list = [...groups.values()].sort((a, b) => a.best - b.best || b.strong - a.strong || (a.car?._d ?? 1e9) - (b.car?._d ?? 1e9) || a.text.localeCompare(b.text, 'de'));
     if (!list.length) return '<div class="empty">Keine Tune-Codes passen zu diesen Filtern.</div>';
     const shown = list.slice(0, codeState.shown);
     const clsTag = (k) => (k ? `<span class="cls cls-${esc(k)}"><b>${esc(k)}</b></span>` : '');
@@ -1901,7 +1924,7 @@
         <ul class="code-list">${g.tunes.map((t) => `
           <li>
             <div class="code-main">
-              <div class="code-title">${clsTag(t.cls)}<b>${esc(t.name || 'Tune')}</b>${t.types.map((r) => `<span class="se-tag">${esc(RACE_NAME[r] || r)}</span>`).join('')}</div>
+              <div class="code-title">${TIER_LABEL[tuneTier(t)] ? `<span class="code-tier t${tuneTier(t)}" title="LogikJs Einstufung (aus seiner Bestenliste bzw. Tune-Name/Notiz abgeleitet)">${esc(TIER_LABEL[tuneTier(t)])}</span>` : ''}${clsTag(t.cls)}<b>${esc(t.name || 'Tune')}</b>${t.types.map((r) => `<span class="se-tag">${esc(RACE_NAME[r] || r)}</span>`).join('')}</div>
               <div class="code-meta">${esc(t.tuner)}${t.date ? ` · ${esc(t.date)}` : ''}${t.drive ? ` · ${esc(t.drive)}` : ''}${t.tires ? ` · Reifen: ${esc(t.tires)}` : ''}</div>
               ${t.notes ? `<div class="code-notes">${esc(t.notes)}</div>` : ''}
               ${t.events?.length ? `<div class="code-notes">Für: ${esc(t.events.join(' · '))}</div>` : ''}
@@ -1910,7 +1933,7 @@
           </li>`).join('')}</ul>
       </article>`;
     };
-    return `<p class="code-count"><b>${hits.length}</b> ${hits.length === 1 ? 'Code' : 'Codes'} für <b>${list.length}</b> ${list.length === 1 ? 'Auto' : 'Autos'}</p>
+    return `<p class="code-count"><b>${hits.length}</b> ${hits.length === 1 ? 'Code' : 'Codes'} für <b>${list.length}</b> ${list.length === 1 ? 'Auto' : 'Autos'} · sortiert nach LogikJs Einstufung: <span class="code-tier t1">Top-Pick</span> <span class="code-tier t2">Meta</span> <span class="code-tier t3">Sehr stark</span> <span class="code-tier t4">Stark</span> <span class="code-hint">– abgeleitet aus seiner Online-Bestenliste und den Wörtern in Tune-Name und Notiz, keine gemessene Rangfolge</span></p>
       <div class="code-grid">${shown.map(card).join('')}</div>
       ${list.length > shown.length ? `<div class="code-more"><button type="button" class="btn" data-code-more>Weitere ${Math.min(30, list.length - shown.length)} Autos zeigen (${list.length - shown.length} übrig)</button></div>` : ''}`;
   }
