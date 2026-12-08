@@ -1,0 +1,78 @@
+# Horizon Tracker – Daten automatisch aktualisieren und auf GitHub Pages veröffentlichen
+# - stündlich: News (Steam-Meldungen)
+# - täglich um 04:17 UTC: komplett (Autoliste, Festival Playlist, News)
+# - von Hand („Run workflow“): wahlweise komplett
+# - bei jeder Änderung am Code: nur neu veröffentlichen
+name: Aktualisieren und veröffentlichen
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      komplett:
+        description: 'Komplett aktualisieren (Autoliste, Playlist, News)'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  aktualisieren:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Daten holen
+        if: github.event_name != 'push'
+        run: |
+          if { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.komplett }}" = "true" ]; } || [ "$(date -u +%H)" = "04" ]; then
+            node tools/update.mjs
+          else
+            node tools/update.mjs --nur-news
+          fi
+
+      - name: Geänderte Daten speichern
+        id: save
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add daten
+          if git diff --cached --quiet; then
+            echo "Keine neuen Daten."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Daten aktualisiert ($(date -u +'%Y-%m-%d %H:%M') UTC)"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Nur veröffentlichen, wenn sich etwas geändert hat (oder bei Code-Änderung / Start von Hand)
+      - uses: actions/configure-pages@v5
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        with:
+          path: .
+
+      - id: deploy
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        uses: actions/deploy-pages@v4

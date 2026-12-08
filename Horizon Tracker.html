@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Horizon Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230e1012'/%3E%3Crect x='4' y='4' width='8' height='8' rx='2' fill='%2334d399'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#garage"><span class="brand-mark" aria-hidden="true"></span>Horizon Tracker</a>
+    <nav class="tabs" aria-label="Bereiche">
+      <a href="#garage" data-view="garage">Garage</a>
+      <a href="#dashboard" data-view="dashboard">Dashboard</a>
+      <a href="#sammlung" data-view="sammlung">Sammlung</a>
+      <a href="#season" data-view="season">Season</a>
+      <a href="#karte" data-view="karte">Karte</a>
+      <a href="#tuning" data-view="tuning">Tuning</a>
+    </nav>
+    <div class="topbar-right">
+      <div class="top-progress" title="Autos im Besitz">
+        <span id="topCount">0 / 0</span>
+        <span class="bar small"><i id="topBar"></i></span>
+      </div>
+      <button class="icon-btn news-btn" id="newsBtn" type="button" aria-label="News" title="News"></button>
+      <button class="btn ghost" id="openData" type="button">Daten &amp; Backup</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-garage" class="view view-garage">
+      <aside class="sidebar" id="sidebar" aria-label="Filter"></aside>
+      <div class="garage-main">
+        <div class="toolbar">
+          <button class="btn ghost filter-toggle" id="filterToggle" type="button">Filter</button>
+          <label class="search">
+            <span class="sr-only">Suchen</span>
+            <input id="search" type="search" placeholder="Marke, Modell oder Jahr suchen …" autocomplete="off">
+          </label>
+          <div class="count"><strong id="shownCount">0</strong> / <span id="totalCount">0</span> Autos</div>
+        </div>
+        <div class="active-filters" id="activeFilters"></div>
+        <div class="grid" id="grid"></div>
+        <div class="empty" id="garageEmpty" hidden>
+          <p>Keine Autos passen zu deinen Filtern.</p>
+          <button class="btn" type="button" data-act="reset-filters">Filter zurücksetzen</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-dashboard" class="view view-page" hidden></section>
+    <section id="view-sammlung" class="view view-page" hidden></section>
+    <section id="view-season" class="view view-page" hidden></section>
+    <section id="view-karte" class="view view-page" hidden></section>
+    <section id="view-tuning" class="view view-page" hidden></section>
+  </main>
+
+  <div class="compare-tray" id="compareTray" hidden></div>
+
+  <dialog id="detailDlg" class="dlg dlg-detail" aria-label="Autodetails"></dialog>
+  <dialog id="compareDlg" class="dlg dlg-wide" aria-label="Autos vergleichen"></dialog>
+  <dialog id="dataDlg" class="dlg dlg-data" aria-label="Daten und Backup"></dialog>
+  <dialog id="newsDlg" class="dlg dlg-news" aria-label="News"></dialog>
+  <dialog id="confirmDlg" class="dlg dlg-small" aria-label="Bestätigen"></dialog>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="daten/autos.js"></script>
+  <script src="daten/playlist.js"></script>
+  <script src="daten/news.js"></script>
+  <script src="app/tuning-daten.js"></script>
+  <script src="app/season-parse.js"></script>
+  <script src="app/app.js"></script>
+</body>
+</html>

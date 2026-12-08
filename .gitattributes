@@ -1,0 +1,3 @@
+# Windows-Startdatei braucht CRLF-Zeilenenden, alles andere LF
+*.cmd text eol=crlf
+* text=auto eol=lf
