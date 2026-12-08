@@ -45,14 +45,14 @@ const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 const key = (s) => norm(s).replace(/ /g, '');
 
 // „Car: 2001 Acura Integra Type R“ → Auto der Liste (erst exakt, dann gleiches Jahr + ähnlichster Name)
-function carMatcher(cars) {
+export function carMatcher(cars) {
   const exact = new Map(cars.map((c) => [key(`${c.year} ${c.make} ${c.model}`), c.id]));
   const byYear = new Map();
   for (const c of cars) {
     if (!byYear.has(c.year)) byYear.set(c.year, []);
     byYear.get(c.year).push({ id: c.id, t: new Set(norm(`${c.make} ${c.model}`).split(' ')) });
   }
-  return (text) => {
+  const match = (text) => {
     const k = key(text);
     if (exact.has(k)) return exact.get(k);
     const m = norm(text).match(/^(\d{4}) (.+)$/);
@@ -67,6 +67,8 @@ function carMatcher(cars) {
     }
     return bestScore >= 0.6 ? best : null;
   };
+  // Zusätze in Klammern („Ford Focus RS (Mk 2.5)“) stören den Vergleich – notfalls ohne sie versuchen
+  return (text) => match(text) || (/\(/.test(text) ? match(String(text).replace(/\s*\([^)]*\)/g, '')) : null);
 }
 
 function parseReward(text, matchCar) {

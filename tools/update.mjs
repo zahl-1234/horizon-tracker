@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { loadPlaylist } from './playlist.mjs';
 import { loadSteamNews } from './news.mjs';
+import { loadTunes, TUNE_SHEET_URL } from './tunes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'daten');
@@ -17,6 +18,7 @@ const DATA_FILE = path.join(DATA_DIR, 'autos.js');
 const REPORT_FILE = path.join(DATA_DIR, 'abgleich.txt');
 const PLAYLIST_FILE = path.join(DATA_DIR, 'playlist.js');
 const NEWS_FILE = path.join(DATA_DIR, 'news.js');
+const TUNES_FILE = path.join(DATA_DIR, 'tunes.js');
 
 const UA = 'HorizonTracker/1.0 (privater Sammlungs-Tracker)';
 const FORZA_PAYLOAD = 'https://forza.net/de-DE/fh6cars/_payload.json';
@@ -466,25 +468,25 @@ async function readOldData() {
 async function main() {
   console.log('Horizon Tracker – Autoliste aktualisieren\n');
 
-  process.stdout.write('1/7  forza.net lesen … ');
+  process.stdout.write('1/8  forza.net lesen … ');
   const fz = await loadForza();
   console.log(`${fz.length} Autos`);
 
-  process.stdout.write('2/7  Wiki-Liste lesen … ');
+  process.stdout.write('2/8  Wiki-Liste lesen … ');
   const wiki = await loadWikiList();
   console.log(`${wiki.length} Einträge`);
 
-  process.stdout.write('3/7  forza.net und Wiki abgleichen … ');
+  process.stdout.write('3/8  forza.net und Wiki abgleichen … ');
   const { result, unusedWiki } = matchCars(fz, wiki);
   console.log(`${result.size} von ${fz.length} zugeordnet`);
 
-  process.stdout.write('4/7  Bilder, Series und Fahrzeugdaten aus dem Wiki holen … ');
+  process.stdout.write('4/8  Bilder, Series und Fahrzeugdaten aus dem Wiki holen … ');
   const pageInfo = await loadWikiPages([...new Set([...result.values()].map((w) => w.page))]);
   const files = [...new Set([...pageInfo.values()].map((i) => i.image).filter(Boolean))];
   const imgUrls = await loadImageUrls(files);
   console.log(`${imgUrls.size} Bilder gefunden`);
 
-  process.stdout.write('5/7  Datei schreiben … ');
+  process.stdout.write('5/8  Datei schreiben … ');
   const old = await readOldData();
   const oldCars = old?.cars || [];
   const oldById = new Map(oldCars.map((c) => [c.id, c]));
@@ -554,7 +556,7 @@ async function main() {
   console.log('fertig');
 
   // Festival Playlist (alle Seasons, auch künftige). Ein Fehler hier stoppt die Autoliste nicht.
-  process.stdout.write('6/7  Festival Playlist von forza.net holen … ');
+  process.stdout.write('6/8  Festival Playlist von forza.net holen … ');
   try {
     const playlist = await loadPlaylist(getJson, cars);
     const summary = Object.values(playlist).map((p) => `S${p.n} (${Object.keys(p.seasons).length} Seasons)`).join(', ');
@@ -597,8 +599,24 @@ async function main() {
   }
   await writeFile(REPORT_FILE, lines.join('\n') + '\n', 'utf8');
 
-  process.stdout.write('7/7  News (Steam) holen … ');
+  process.stdout.write('7/8  News (Steam) holen … ');
   await updateNews(newCars);
+
+  // Tune-Codes aus LogikJs öffentlicher Tabelle (mit Tunername und Link zur Quelle)
+  process.stdout.write('8/8  Tune-Codes (LogikJ-Tabelle) holen … ');
+  try {
+    const { tunes, tabs } = await loadTunes(getText, cars);
+    const payload = { source: TUNE_SHEET_URL, tabs, tunes };
+    let oldTunes = null;
+    if (existsSync(TUNES_FILE)) { try { const c = { window: {} }; vm.runInNewContext(await readFile(TUNES_FILE, 'utf8'), c); oldTunes = c.window.HT_TUNES; } catch { oldTunes = null; } }
+    if (oldTunes && JSON.stringify({ source: oldTunes.source, tabs: oldTunes.tabs, tunes: oldTunes.tunes }) === JSON.stringify(payload)) console.log(`${tunes.length} Codes, unverändert`);
+    else {
+      await writeFile(TUNES_FILE, '// Automatisch erzeugt von tools/update.mjs – nicht von Hand bearbeiten.\nwindow.HT_TUNES = ' + JSON.stringify({ updated: new Date().toISOString(), ...payload }) + ';\n', 'utf8');
+      console.log(`${tunes.length} Codes (${tunes.filter((t) => t.carId).length} der Garage zugeordnet)`);
+    }
+  } catch (err) {
+    console.log('übersprungen (' + err.message + ')');
+  }
 
   console.log(`\n${cars.length} Autos gespeichert.`);
   if (old) console.log(`Neu: ${newCars.length} · nicht mehr gelistet: ${gone.length}`);

@@ -39,6 +39,7 @@
     ext: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
     bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
   };
   const icon = (name) =>
@@ -1849,9 +1850,112 @@
     };
   }
 
+  // ---- Tune-Codes (Finder) – Daten in daten/tunes.js (window.HT_TUNES), Filter nur für diese Sitzung
+
+  const TUNES = window.HT_TUNES && Array.isArray(window.HT_TUNES.tunes) ? window.HT_TUNES : null;
+  const RACE_TYPES = [['all', 'Alle'], ['road', 'Straße'], ['street', 'Street'], ['dirt', 'Dirt'], ['cc', 'Cross Country'], ['drift', 'Drift'], ['touge', 'Touge'], ['drag', 'Drag']];
+  const RACE_NAME = Object.fromEntries(RACE_TYPES);
+  const codeState = { race: 'all', cls: 'all', type: '', yFrom: '', yTo: '', q: '', mine: false, shown: 30 };
+
+  function codeMatches(t) {
+    const c = t.carId ? BY_ID.get(t.carId) : null;
+    if (codeState.race !== 'all' && !t.types.includes(codeState.race)) return false;
+    if (codeState.cls !== 'all' && t.cls !== codeState.cls) return false;
+    if (codeState.type && (c?.type || t.carType) !== codeState.type) return false;
+    const y = c?.year ?? t.year;
+    if (codeState.yFrom && !(y >= Number(codeState.yFrom))) return false;
+    if (codeState.yTo && !(y <= Number(codeState.yTo))) return false;
+    if (codeState.mine && !(c && isOwned(c.id))) return false;
+    if (codeState.q) {
+      const hay = fold(`${t.car} ${c ? `${c.make} ${c.model}` : ''}`);
+      if (!fold(codeState.q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
+    }
+    return true;
+  }
+
+  function codesResultHtml() {
+    const hits = TUNES.tunes.filter(codeMatches);
+    // Nach Auto gruppieren (Reihenfolge wie in der Garage: Marke A–Z, neuere Baujahre zuerst)
+    const groups = new Map();
+    for (const t of hits) {
+      const k = t.carId || `x:${t.car}`;
+      if (!groups.has(k)) groups.set(k, { car: t.carId ? BY_ID.get(t.carId) : null, text: t.car, tunes: [] });
+      groups.get(k).tunes.push(t);
+    }
+    const list = [...groups.values()].sort((a, b) => (a.car?._d ?? 1e9) - (b.car?._d ?? 1e9) || a.text.localeCompare(b.text, 'de'));
+    if (!list.length) return '<div class="empty">Keine Tune-Codes passen zu diesen Filtern.</div>';
+    const shown = list.slice(0, codeState.shown);
+    const clsTag = (k) => (k ? `<span class="cls cls-${esc(k)}"><b>${esc(k)}</b></span>` : '');
+    const card = (g) => {
+      const c = g.car;
+      const own = c && isOwned(c.id);
+      return `<article class="panel code-card${own ? ' owned' : ''}">
+        <div class="code-head">
+          ${c ? `<button type="button" class="code-thumb media" data-code-car="${esc(c.id)}" aria-label="Details: ${esc(carTitle(c))}">${imgHtml(c)}</button>` : '<span class="code-thumb media"><span class="noimg">' + icon('car') + '</span></span>'}
+          <div class="code-car">
+            <b>${c ? esc(`${c.make} ${c.model}`) : esc(g.text)}</b>
+            <span>${c ? `${esc(c.year)} · ${esc(c.type || '')}` : 'nicht in deiner Autoliste gefunden'}</span>
+            <span class="code-badges">${c ? classBadge(c) : ''}${own ? `<span class="code-own">${icon('check')}Im Besitz</span>` : ''}</span>
+          </div>
+        </div>
+        <ul class="code-list">${g.tunes.map((t) => `
+          <li>
+            <div class="code-main">
+              <div class="code-title">${clsTag(t.cls)}<b>${esc(t.name || 'Tune')}</b>${t.types.map((r) => `<span class="se-tag">${esc(RACE_NAME[r] || r)}</span>`).join('')}</div>
+              <div class="code-meta">${esc(t.tuner)}${t.date ? ` · ${esc(t.date)}` : ''}${t.drive ? ` · ${esc(t.drive)}` : ''}${t.tires ? ` · Reifen: ${esc(t.tires)}` : ''}</div>
+              ${t.notes ? `<div class="code-notes">${esc(t.notes)}</div>` : ''}
+              ${t.events?.length ? `<div class="code-notes">Für: ${esc(t.events.join(' · '))}</div>` : ''}
+            </div>
+            <button type="button" class="code-copy" data-code-copy="${esc(t.code)}" title="Code kopieren"><span>${esc(t.code)}</span>${icon('copy')}</button>
+          </li>`).join('')}</ul>
+      </article>`;
+    };
+    return `<p class="code-count"><b>${hits.length}</b> ${hits.length === 1 ? 'Code' : 'Codes'} für <b>${list.length}</b> ${list.length === 1 ? 'Auto' : 'Autos'}</p>
+      <div class="code-grid">${shown.map(card).join('')}</div>
+      ${list.length > shown.length ? `<div class="code-more"><button type="button" class="btn" data-code-more>Weitere ${Math.min(30, list.length - shown.length)} Autos zeigen (${list.length - shown.length} übrig)</button></div>` : ''}`;
+  }
+
+  function tuneCodesView() {
+    const types = [...new Set(CARS.map((c) => c.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+    const seg = (attr, items, cur) => items.map(([id, name]) => `<button type="button" data-${attr}="${esc(id)}" aria-pressed="${id === cur}">${esc(name)}</button>`).join('');
+    return {
+      lead: 'Tune-Codes finden: Rennart, Klasse, Fahrzeugkategorie und Baujahr wählen – Codes zum Kopieren, nach Auto sortiert.',
+      foot: 'Codes im Spiel unter „Tunes suchen“ eingeben. Ob ein Tune noch zum aktuellen Spielstand passt, zeigt erst das Spiel.',
+      src: [],
+      html: `
+      <div class="panel code-filters">
+        <div class="field"><span class="lbl">Rennart</span><span class="seg seg-wrap">${seg('code-race', RACE_TYPES, codeState.race)}</span></div>
+        <div class="field"><span class="lbl">Klasse des Tunes</span><span class="seg seg-wrap">${seg('code-cls', [['all', 'Alle'], ...['D', 'C', 'B', 'A', 'S1', 'S2', 'R'].map((k) => [k, k])], codeState.cls)}</span></div>
+        <div class="code-row">
+          <div class="field"><label for="codeType">Fahrzeugkategorie</label><select id="codeType"><option value="">Egal</option>${types.map((t) => `<option ${t === codeState.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+          <div class="field"><label for="codeYFrom">Baujahr von</label><input id="codeYFrom" type="number" inputmode="numeric" min="1900" max="2100" placeholder="z. B. 1990" value="${esc(codeState.yFrom)}"></div>
+          <div class="field"><label for="codeYTo">bis</label><input id="codeYTo" type="number" inputmode="numeric" min="1900" max="2100" placeholder="z. B. 2005" value="${esc(codeState.yTo)}"></div>
+          <div class="field"><label for="codeQ">Marke oder Auto</label><input id="codeQ" type="search" placeholder="z. B. Nissan, Supra …" autocomplete="off" value="${esc(codeState.q)}"></div>
+          <label class="code-mine"><input type="checkbox" id="codeMine" ${codeState.mine ? 'checked' : ''}> Nur meine Autos</label>
+        </div>
+      </div>
+      <div id="codesOut" aria-live="polite">${codesResultHtml()}</div>
+      <p class="tune-foot">Quelle: <a class="ext" href="${esc(TUNES.source)}" target="_blank" rel="noopener noreferrer">LogikJs öffentliche Tune-Tabelle „FH6 Weekly Tunes“ ${icon('ext')}</a> – Tunes von LogikJ, OxGRIDRUNR und K1Z Gray, Stand ${esc(new Date(TUNES.updated).toLocaleDateString('de-DE'))}. Codes sind im Spiel für alle veröffentlicht; Rennart aus Tune-Name und Untergrund abgeleitet.</p>`,
+    };
+  }
+
+  async function copyCode(code, btn) {
+    const digits = code.replace(/\D/g, '');
+    let ok = false;
+    try { await navigator.clipboard.writeText(digits); ok = true; } catch {
+      const ta = document.createElement('textarea');
+      ta.value = digits; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? `Code ${code} kopiert` : `Kopieren ging nicht – Code: ${code}`);
+    if (ok && btn) { btn.classList.add('copied'); setTimeout(() => btn.classList.remove('copied'), 1200); }
+  }
+
   // ---- Gerüst
 
-  const TUNE_MODES = [['problem', 'Problem lösen'], ['lookup', 'Nachschlagen'], ['calc', 'Rechner']];
+  const TUNE_MODES = [['problem', 'Problem lösen'], ['lookup', 'Nachschlagen'], ['calc', 'Rechner'], ['codes', 'Tune-Codes']];
 
   function renderTuning(focusSel) {
     const v = $('#view-tuning');
@@ -1859,9 +1963,9 @@
       v.innerHTML = '<div class="empty">Die Inhalte der Tuning-Hilfe fehlen (<code>app/tuning-daten.js</code>).</div>';
       return;
     }
-    const modes = TUNE_MODES.filter(([m]) => m === 'lookup' || (m === 'problem' && TUNE.problems) || (m === 'calc' && TUNE.calc));
+    const modes = TUNE_MODES.filter(([m]) => m === 'lookup' || (m === 'problem' && TUNE.problems) || (m === 'calc' && TUNE.calc) || (m === 'codes' && TUNES));
     const mode = modes.some(([m]) => m === store.ui.tuneMode) ? store.ui.tuneMode : modes[0][0];
-    const view = mode === 'lookup' ? tuneLookupView() : mode === 'calc' ? tuneCalcView() : tuneProblemView();
+    const view = mode === 'lookup' ? tuneLookupView() : mode === 'calc' ? tuneCalcView() : mode === 'codes' ? tuneCodesView() : tuneProblemView();
     v.innerHTML = `
       <div class="page-head">
         <div><h1>Tuning-Hilfe</h1><p>${esc(view.lead)}</p></div>
@@ -1870,7 +1974,7 @@
           .join('')}</span>` : ''}
       </div>
       ${view.html}
-      <p class="tune-foot">Eigene Texte auf Grundlage von ${tuneSrcLinks(view.src)}. ${esc(view.foot)}</p>`;
+      <p class="tune-foot">${view.src.length ? `Eigene Texte auf Grundlage von ${tuneSrcLinks(view.src)}. ` : ''}${esc(view.foot)}</p>`;
     if (focusSel) { const el = $(focusSel, v); if (el) el.focus(); }
   }
 
@@ -1903,6 +2007,16 @@
         renderTuning(`[${attr(k)}="${b.dataset[k]}"]`);
         return;
       }
+      // Tune-Codes
+      const race = e.target.closest('[data-code-race]');
+      if (race) { codeState.race = race.dataset.codeRace; codeState.shown = 30; renderTuning(`[data-code-race="${codeState.race}"]`); return; }
+      const cls = e.target.closest('[data-code-cls]');
+      if (cls) { codeState.cls = cls.dataset.codeCls; codeState.shown = 30; renderTuning(`[data-code-cls="${codeState.cls}"]`); return; }
+      const cp = e.target.closest('[data-code-copy]');
+      if (cp) { copyCode(cp.dataset.codeCopy, cp); return; }
+      const cc = e.target.closest('[data-code-car]');
+      if (cc) { openDetail(cc.dataset.codeCar); return; }
+      if (e.target.closest('[data-code-more]')) { codeState.shown += 30; refreshCodes(); return; }
       if (e.target.closest('[data-calc-clear]')) {
         calcState.carId = null;
         renderTuning('#calcCar');
@@ -1910,7 +2024,17 @@
     });
     // Rechner: Zahlenfelder und Auswahl ohne Neuaufbau der Eingaben
     const refreshOut = () => { const out = $('#calcOut'); if (out) out.innerHTML = calcResultHtml(); };
+    const refreshCodes = () => { const out = $('#codesOut'); if (out) out.innerHTML = codesResultHtml(); };
+    let codeTimer;
     v.addEventListener('input', (e) => {
+      if (['codeYFrom', 'codeYTo', 'codeQ'].includes(e.target.id)) {
+        const k = { codeYFrom: 'yFrom', codeYTo: 'yTo', codeQ: 'q' }[e.target.id];
+        codeState[k] = e.target.value.trim();
+        codeState.shown = 30;
+        clearTimeout(codeTimer);
+        codeTimer = setTimeout(refreshCodes, 150);
+        return;
+      }
       if (e.target.id === 'calcWeight') { calcState.weight = e.target.value; refreshOut(); }
       else if (e.target.id === 'calcFront') { calcState.front = e.target.value; refreshOut(); }
       else if (e.target.id === 'calcCar') {
@@ -1920,6 +2044,8 @@
     });
     v.addEventListener('change', (e) => {
       if (e.target.id === 'calcTire') { calcState.tire = e.target.value; refreshOut(); }
+      if (e.target.id === 'codeType') { codeState.type = e.target.value; codeState.shown = 30; refreshCodes(); }
+      if (e.target.id === 'codeMine') { codeState.mine = e.target.checked; codeState.shown = 30; refreshCodes(); }
     });
     // Pfeiltasten in Reiterleisten (Kategorien, Kurvenphasen)
     v.addEventListener('keydown', (e) => {
