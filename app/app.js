@@ -2304,8 +2304,13 @@
           ${c.specs ? `<b>${esc([c.specs.engine, c.specs.disp ? fmtN(c.specs.disp, 1) + ' l' : null, c.specs.asp].filter(Boolean).join(' · ') || 'Motor')}</b>
           <span class="eng-stock-vals">${engNum(c.specs.hp, 'hp')} · ${engNum(c.specs.nm, 'Nm')} · Gewicht unbekannt</span>
           <span class="hint">forza.net führt den Serienmotor dieses Autos nicht. Werte aus den Wiki-Fahrzeugdaten (Serienzustand, nicht speziell FH6).</span>` : '<span class="hint">Keine Angaben zum Serienmotor.</span>'}</div>`;
-    const swaps = (s ? s.swaps : []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort((a, b) => b.hp - a.hp);
-    const wikiOnly = (CAR_WIKI_ONLY.get(c.id) || []).map((id) => ENG_BY_ID.get(id)).filter(Boolean);
+    // Sortierung: hp (Serie) oder Max-hp, jeweils stärkster zuerst; fehlende Werte ans Ende
+    const byMax = store.ui.engCarSort === 'max';
+    const sortKey = byMax ? 'maxHp' : 'hp';
+    const bySort = (a, b) => (a[sortKey] == null) - (b[sortKey] == null) || (b[sortKey] ?? 0) - (a[sortKey] ?? 0) || b.hp - a.hp;
+    const swaps = (s ? s.swaps : []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort(bySort);
+    const wikiOnly = (CAR_WIKI_ONLY.get(c.id) || []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort(bySort);
+    const arrow = (on) => (on ? ' <span class="eng-arrow">▼</span>' : '');
     const row = (e) => `<tr>
         <th scope="row" data-l=""><button type="button" class="eng-car-link" data-eng-goto="${esc(e.id)}" title="Details zu diesem Motor">${esc(e.name)}</button><span class="eng-asp">${esc(engAspText(e))}</span></th>
         <td class="c-origin" data-l="Herkunft">${engOriginHtml(e)}</td>
@@ -2315,13 +2320,14 @@
         <td class="num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
         <td class="num" data-l="Max-hp">${engNum(e.maxHp)}</td>
       </tr>`;
-    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">Herkunftsauto</th><th scope="col">hp (± Serie)</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col">Max-hp</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
+    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">Herkunftsauto</th><th scope="col" aria-sort="${byMax ? 'none' : 'descending'}">hp (± Serie)${arrow(!byMax)}</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col" aria-sort="${byMax ? 'descending' : 'none'}">Max-hp${arrow(byMax)}</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
     return `
       <div class="eng-car-head">
         <button type="button" class="code-thumb media" data-eng-car="${esc(c.id)}" aria-label="Details: ${esc(carTitle(c))}">${imgHtml(c)}</button>
         <div><div class="eyebrow">${esc(c.make)} · ${esc(c.year ?? '')}</div><h3>${esc(c.model)} ${classBadge(c)}</h3>${stockHtml}</div>
       </div>
-      ${swaps.length ? `<p class="code-count"><b>${swaps.length}</b> mögliche ${swaps.length === 1 ? 'Motor' : 'Motoren'} laut forza.net${base.kg == null ? ' · Gewichtsvergleich nur, wenn das Gewicht des Serienmotors bekannt ist' : ''}</p>${table(swaps)}` : '<p class="hint">forza.net nennt für dieses Auto keine Motor-Swaps.</p>'}
+      ${swaps.length ? `<div class="eng-count-row"><p class="code-count"><b>${swaps.length}</b> mögliche ${swaps.length === 1 ? 'Motor' : 'Motoren'} laut forza.net${base.kg == null ? ' · Gewichtsvergleich nur, wenn das Gewicht des Serienmotors bekannt ist' : ''}</p>
+        <span class="eng-carsort"><span class="lbl" id="engCarSortLbl">Sortieren nach</span><span class="seg" role="group" aria-labelledby="engCarSortLbl"><button type="button" data-eng-carsort="hp" aria-pressed="${!byMax}">hp</button><button type="button" data-eng-carsort="max" aria-pressed="${byMax}">Max-hp</button></span></span></div>${table(swaps)}` : '<p class="hint">forza.net nennt für dieses Auto keine Motor-Swaps.</p>'}
       ${wikiOnly.length ? `<details class="eng-wiki-only"><summary><span class="warnish">Nur im Wiki gelistet (${wikiOnly.length})</span> – bei forza.net nicht, daher nicht bestätigt</summary>${table(wikiOnly)}</details>` : ''}
       <p class="hint">Gewicht nach Upgrades: dafür gibt es keine Quelle. Verglichen wird das Motorgewicht ab Werk.</p>`;
   }
@@ -2476,6 +2482,8 @@
         return;
       }
       if (e.target.closest('[data-eng-clear]')) { engState.carId = null; renderTuning('#engCar'); return; }
+      const ecs = e.target.closest('[data-eng-carsort]');
+      if (ecs) { store.ui.engCarSort = ecs.dataset.engCarsort; save(); refreshEng(`[data-eng-carsort="${store.ui.engCarSort}"]`); return; }
       if (e.target.closest('[data-calc-clear]')) {
         calcState.carId = null;
         renderTuning('#calcCar');
