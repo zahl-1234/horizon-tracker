@@ -741,6 +741,13 @@ a { color: inherit; }
 .news-link { color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
 .news-link:hover { text-decoration: underline; }
 .news-foot { margin-top: 14px; }
+/* Änderungsmeldungen (Autos, Motor-Swaps, Playlist) */
+.news-sec h4 { margin: 2px 0 4px; font-size: 12px; font-weight: 650; color: var(--muted); letter-spacing: 0.02em; }
+.news-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.news-changes b { color: var(--text); font-weight: 600; }
+.news-more { margin-top: 3px; }
+.news-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.news-more[open] summary { margin-bottom: 3px; }
 
 /* ---------------------------------------------------------------- Meldungen */
 

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { loadPlaylist } from './playlist.mjs';
+import { diffCars, diffEngines, diffPlaylist } from './changes.mjs';
 import { loadSteamNews } from './news.mjs';
 import { loadTunes, TUNE_SHEET_URL } from './tunes.mjs';
 import { loadEngines, ENGINES_FORZA_URL, ENGINES_WIKI_URL } from './engines.mjs';
@@ -456,6 +457,17 @@ async function readOldNews() {
   }
 }
 
+async function readDataFile(file, key) {
+  if (!existsSync(file)) return null;
+  try {
+    const ctx = { window: {} };
+    vm.runInNewContext(await readFile(file, 'utf8'), ctx);
+    return ctx.window[key] || null;
+  } catch {
+    return null;
+  }
+}
+
 async function readOldData() {
   if (!existsSync(DATA_FILE)) return null;
   try {
@@ -557,10 +569,18 @@ async function main() {
   );
   console.log('fertig');
 
+  // Änderungen gegenüber dem letzten Stand sammeln – sie landen am Ende als Meldungen in den News
+  const events = [];
+  const carEv = diffCars(old ? oldCars : null, cars);
+  if (carEv) events.push(carEv);
+
   // Festival Playlist (alle Seasons, auch künftige). Ein Fehler hier stoppt die Autoliste nicht.
   process.stdout.write('6/9  Festival Playlist von forza.net holen … ');
   try {
+    const oldPl = await readDataFile(PLAYLIST_FILE, 'HT_PLAYLIST');
     const playlist = await loadPlaylist(getJson, cars);
+    const plEv = diffPlaylist(oldPl?.series || null, playlist);
+    if (plEv) events.push(plEv);
     const summary = Object.values(playlist).map((p) => `S${p.n} (${Object.keys(p.seasons).length} Seasons)`).join(', ');
     await writeFile(
       PLAYLIST_FILE,
@@ -601,11 +621,8 @@ async function main() {
   }
   await writeFile(REPORT_FILE, lines.join('\n') + '\n', 'utf8');
 
-  process.stdout.write('7/9  News (Steam) holen … ');
-  await updateNews(newCars);
-
   // Tune-Codes aus LogikJs öffentlicher Tabelle (mit Tunername und Link zur Quelle)
-  process.stdout.write('8/9  Tune-Codes (LogikJ-Tabelle) holen … ');
+  process.stdout.write('7/9  Tune-Codes (LogikJ-Tabelle) holen … ');
   try {
     const { tunes, tabs } = await loadTunes(getText, cars);
     const payload = { source: TUNE_SHEET_URL, tabs, tunes };
@@ -621,18 +638,23 @@ async function main() {
   }
 
   // Motor-Swaps: forza.net (welches Auto welchen Motor) + Wiki (Gewicht, Preis, Max-Leistung, Upgrades)
-  process.stdout.write('9/9  Motor-Swaps (forza.net + Wiki) holen … ');
+  process.stdout.write('8/9  Motor-Swaps (forza.net + Wiki) holen … ');
   try {
     const res = await loadEngines(getJson, cars);
     const payload = { stand: res.stand, sources: { forza: ENGINES_FORZA_URL, wiki: ENGINES_WIKI_URL }, engines: res.engines, cars: res.cars, wikiOnly: res.wikiOnly };
     let oldEng = null;
     if (existsSync(ENGINES_FILE)) { try { const c = { window: {} }; vm.runInNewContext(await readFile(ENGINES_FILE, 'utf8'), c); oldEng = c.window.HT_ENGINES; } catch { oldEng = null; } }
     const same = oldEng && JSON.stringify({ stand: oldEng.stand, sources: oldEng.sources, engines: oldEng.engines, cars: oldEng.cars, wikiOnly: oldEng.wikiOnly }) === JSON.stringify(payload);
+    const engEv = same ? null : diffEngines(oldEng, payload, new Map(cars.map((c) => [c.id, c])));
+    if (engEv) events.push(engEv);
     if (!same) await writeFile(ENGINES_FILE, '// Automatisch erzeugt von tools/update.mjs – nicht von Hand bearbeiten.\nwindow.HT_ENGINES = ' + JSON.stringify({ updated: new Date().toISOString(), ...payload }) + ';\n', 'utf8');
     console.log(`${res.engines.length} Motoren, ${Object.keys(res.cars).length} Autos${same ? ', unverändert' : ''}${res.report.unmatchedCars.length ? ` (nicht zugeordnet: ${res.report.unmatchedCars.join(', ')})` : ''}`);
   } catch (err) {
     console.log('übersprungen (' + err.message + ')');
   }
+
+  process.stdout.write('9/9  News (Steam + Änderungen) … ');
+  await updateNews(events);
 
   console.log(`\n${cars.length} Autos gespeichert.`);
   if (old) console.log(`Neu: ${newCars.length} · nicht mehr gelistet: ${gone.length}`);
@@ -641,17 +663,21 @@ async function main() {
   console.log('\nDeine Sammlung bleibt unverändert. Seite neu laden (F5), um die neue Liste zu sehen.');
 }
 
-// News für den Feed: offizielle Steam-Meldungen + Meldung über neue Autos (Verlauf bleibt erhalten)
-async function updateNews(newCars = []) {
+// News für den Feed: offizielle Steam-Meldungen + eigene Meldungen über Änderungen an Autos, Motor-Swaps und
+// Playlist (Verlauf bleibt erhalten, die letzten 60). Ältere Dateien hatten nur „cars“ – die werden übernommen.
+const NEWS_KEEP = 60;
+const KIND_NAME = { cars: 'Autos', engines: 'Motor-Swaps', playlist: 'Playlist' };
+async function updateNews(newEvents = []) {
   try {
     const oldNews = await readOldNews();
-    const carEvents = (oldNews?.cars || []).slice(-30);
-    if (newCars.length) carEvents.push({ id: `cars-${Date.now()}`, date: Date.now(), ids: newCars.map((c) => c.id) });
+    const legacy = (oldNews?.cars || []).map((e) => ({ id: e.id, date: e.date, kind: 'cars', added: e.ids || [], gone: [], changed: [] }));
+    const now = Date.now();
+    const events = [...legacy, ...(oldNews?.events || []), ...newEvents.map((e) => ({ id: `${e.kind}-${now}`, date: now, ...e }))].slice(-NEWS_KEEP);
     let steam = oldNews?.steam || [];
     let steamNote = '';
     try { steam = await loadSteamNews(getJson); } catch (err) { steamNote = ` (Steam nicht erreichbar: ${err.message} – alte Meldungen behalten)`; }
     // Unveränderte Meldungen nicht neu schreiben (sonst entstünde online jede Stunde eine neue Version)
-    if (oldNews && JSON.stringify(oldNews.steam) === JSON.stringify(steam) && JSON.stringify(oldNews.cars) === JSON.stringify(carEvents)) {
+    if (oldNews && JSON.stringify(oldNews.steam) === JSON.stringify(steam) && !legacy.length && JSON.stringify(oldNews.events || []) === JSON.stringify(events)) {
       console.log(`keine neuen Meldungen${steamNote}`);
       return;
     }
@@ -659,10 +685,10 @@ async function updateNews(newCars = []) {
     await writeFile(
       NEWS_FILE,
       '// Automatisch erzeugt von tools/update.mjs – nicht von Hand bearbeiten.\nwindow.HT_NEWS = ' +
-        JSON.stringify({ updated: new Date().toISOString(), steam, cars: carEvents }) + ';\n',
+        JSON.stringify({ updated: new Date().toISOString(), steam, events }) + ';\n',
       'utf8',
     );
-    console.log(`${steam.length} Meldungen${newCars.length ? `, ${newCars.length} neue Autos` : ''}${steamNote}`);
+    console.log(`${steam.length} Steam-Meldungen${newEvents.length ? ` · neu: ${newEvents.map((e) => KIND_NAME[e.kind] || e.kind).join(', ')}` : ''}${steamNote}`);
   } catch (err) {
     console.log('übersprungen (' + err.message + ')');
   }

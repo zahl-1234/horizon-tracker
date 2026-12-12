@@ -1492,8 +1492,8 @@
   }
 
   // ------------------------------------------------------------ News-Feed (Glocke oben rechts)
-  // Quellen: daten/news.js (Steam-Meldungen und neue Autos, vom Update-Skript) und – live berechnet –
-  // Series-/Season-Start und „Season endet bald“ aus dem Season-Bereich.
+  // Quellen: daten/news.js (Steam-Meldungen und Änderungen an Autos, Motor-Swaps und Playlist, vom Update-Skript)
+  // und – live berechnet – Series-/Season-Start und „Season endet bald“ aus dem Season-Bereich.
   // Gelesen-Status: store.news = { since: erster Start, seen: { id: true } }. Ältere Meldungen als
   // 7 Tage vor dem ersten Start zählen nie als ungelesen.
 
@@ -1505,13 +1505,94 @@
     return store.news;
   }
 
+  // Änderungsmeldungen aus dem täglichen Update (Autos, Motor-Swaps, Playlist)
+  const SEASON_DE = { summer: 'Sommer', autumn: 'Herbst', winter: 'Winter', spring: 'Frühling' };
+  const CHANGE_FIELD = { pi: 'Klasse/PI', value: 'Preis', hp: 'hp', nm: 'Nm', price: 'Preis' };
+  const changeVal = (k, v) => (k === 'value' || k === 'price' ? fullCR(v) : typeof v === 'number' ? fmtN(v) : String(v));
+  const changeText = (f) => f.map(([k, a, b]) => `${CHANGE_FIELD[k] || k} ${changeVal(k, a)} → ${changeVal(k, b)}`).join(' · ');
+  const newsSec = (head, rows, max = 8) => {
+    if (!rows.length) return '';
+    const ul = (r) => `<ul class="news-changes">${r.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+    const more = rows.length > max + 2 ? `<details class="news-more"><summary>… und ${rows.length - max} weitere</summary>${ul(rows.slice(max))}</details>` : '';
+    return `<div class="news-sec">${head ? `<h4>${esc(head)}</h4>` : ''}${ul(more ? rows.slice(0, max) : rows)}${more}</div>`;
+  };
+  const engNames = (list) => list.map(([, name]) => esc(name)).join(', ');
+
+  function newsEventItem(e) {
+    const base = { id: e.id, date: e.date, kind: e.kind };
+    if (e.kind === 'cars') {
+      const added = (e.added || []).filter((id) => BY_ID.has(id));
+      const changed = e.changed || [];
+      const gone = e.gone || [];
+      const parts = [];
+      if (added.length) parts.push(added.length === 1 ? 'Ein neues Auto' : `${added.length} neue Autos`);
+      if (changed.length) parts.push(`${changed.length} ${changed.length === 1 ? 'Auto' : 'Autos'} geändert`);
+      if (gone.length) parts.push(`${gone.length} nicht mehr auf forza.net`);
+      if (!parts.length) return null;
+      const heads = [added, changed, gone].filter((x) => x.length).length > 1;
+      return {
+        ...base,
+        title: parts.length === 1 && added.length ? `${parts[0]} in der Liste` : parts.join(' · '),
+        body: () => newsSec(heads ? 'Neu' : '', added.map((id) => { const c = BY_ID.get(id); return carButton(id, `${c.year} ${c.make} ${c.model}`); }), 30)
+          + newsSec(heads ? 'Geändert' : '', changed.map((c) => `${carButton(c.id, c.t)}: ${esc(changeText(c.f))}`))
+          + newsSec(heads ? 'Nicht mehr auf forza.net' : '', gone.map((c) => esc(c.t))),
+      };
+    }
+    if (e.kind === 'engines') {
+      const swaps = e.swaps || [], newEng = e.newEng || [], changed = e.changed || [], goneSwaps = e.goneSwaps || [], goneEng = e.goneEng || [];
+      const nSwaps = swaps.reduce((n, x) => n + x.eng.length, 0);
+      const nGone = goneSwaps.reduce((n, x) => n + x.eng.length, 0);
+      const parts = [];
+      if (nSwaps) parts.push(`${nSwaps} ${nSwaps === 1 ? 'neuer Motor-Swap' : 'neue Motor-Swaps'} bei ${swaps.length} ${swaps.length === 1 ? 'Auto' : 'Autos'}`);
+      if (newEng.length) parts.push(`${newEng.length} ${newEng.length === 1 ? 'neuer Motor' : 'neue Motoren'}`);
+      if (changed.length) parts.push(`${changed.length} ${changed.length === 1 ? 'Motor' : 'Motoren'} geändert`);
+      if (nGone) parts.push(`${nGone} ${nGone === 1 ? 'Swap' : 'Swaps'} entfernt`);
+      if (goneEng.length) parts.push(`${goneEng.length} ${goneEng.length === 1 ? 'Motor' : 'Motoren'} entfernt`);
+      if (!parts.length) return null;
+      return {
+        ...base,
+        title: parts.join(' · '),
+        tune: 'engines',
+        body: () => newsSec('Neue Swaps (nach Auto)', swaps.map((x) => `${carButton(x.car, x.t)}: ${engNames(x.eng)}`))
+          + newsSec('Neue Motoren', newEng.map(([, name, hp]) => `${esc(name)}${hp != null ? ` (${fmtN(hp)} hp)` : ''}`))
+          + newsSec('Geänderte Werte', changed.map((x) => `${esc(x.name)}: ${esc(changeText(x.f))}`))
+          + newsSec('Entfernte Swaps (nach Auto)', goneSwaps.map((x) => `${carButton(x.car, x.t)}: ${engNames(x.eng)}`))
+          + newsSec('Entfernte Motoren', goneEng.map(([, name]) => esc(name))),
+      };
+    }
+    if (e.kind === 'playlist') {
+      const series = e.series || [], seasons = e.seasons || [], tasks = e.tasks || [];
+      const nTasks = tasks.reduce((n, x) => n + Math.max(x.add.length, x.del.length), 0);
+      const parts = [];
+      for (const x of series) parts.push(`Series ${x.n}${x.name ? ` „${x.name}“` : ''} veröffentlicht`);
+      if (seasons.length === 1) parts.push(`${SEASON_DE[seasons[0].s] || seasons[0].s}-Season von Series ${seasons[0].n} veröffentlicht`);
+      else if (seasons.length) parts.push(`${seasons.length} neue Seasons veröffentlicht`);
+      if (nTasks) parts.push(`${nTasks} ${nTasks === 1 ? 'Aufgabe' : 'Aufgaben'} geändert`);
+      if (!parts.length) return null;
+      const where = (x) => `Series ${x.n} · ${SEASON_DE[x.s] || x.s}`;
+      return {
+        ...base,
+        title: `Playlist: ${parts.join(' · ')}`,
+        link: '#season',
+        body: () => newsSec(seasons.length > 1 ? 'Neue Seasons' : '', seasons.length > 1 ? seasons.map((x) => `${esc(where(x))} (${x.count} Aufgaben)`) : [])
+          + newsSec('Geänderte Aufgaben', tasks.map((x) => `<b>${esc(where(x))}</b>: ${[x.add.length ? `neu: ${esc(x.add.join(', '))}` : '', x.del.length ? `entfällt: ${esc(x.del.join(', '))}` : ''].filter(Boolean).join(' · ')}`)),
+      };
+    }
+    return null;
+  }
+
   function collectNews() {
     const items = [];
     const N = window.HT_NEWS || {};
     for (const s of N.steam || []) items.push({ id: s.id, date: s.date, kind: 'steam', title: s.title, text: s.text, url: s.url });
+    // ältere news.js: nur neue Autos
     for (const e of N.cars || []) {
       const cars = (e.ids || []).map((id) => BY_ID.get(id)).filter(Boolean);
       if (cars.length) items.push({ id: e.id, date: e.date, kind: 'cars', title: `${cars.length === 1 ? 'Ein neues Auto' : `${cars.length} neue Autos`} in der Liste`, cars });
+    }
+    for (const e of N.events || []) {
+      const it = newsEventItem(e);
+      if (it) items.push(it);
     }
     const m = SP ? seasonModel() : null;
     if (m) {
@@ -1570,7 +1651,7 @@
     return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  const NEWS_KIND = { steam: 'Offiziell (Steam)', cars: 'Neue Autos', series: 'Neue Series', season: 'Neue Season', ending: 'Endet bald' };
+  const NEWS_KIND = { steam: 'Offiziell (Steam)', cars: 'Autos', engines: 'Motor-Swaps', playlist: 'Playlist', series: 'Neue Series', season: 'Neue Season', ending: 'Endet bald' };
 
   function openNews() {
     const st = newsState();
@@ -1589,11 +1670,13 @@
             <b class="news-title">${esc(it.title)}</b>
             ${it.text ? `<p>${esc(it.text)}</p>` : ''}
             ${it.cars ? `<div class="news-cars">${it.cars.map((c) => carButton(c.id, `${c.year} ${c.make} ${c.model}`)).join('')}</div>` : ''}
+            ${it.body ? it.body() : ''}
             ${rewardsHtml(it.rewards)}
             ${it.url ? `<a class="ext" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Ganze Meldung auf Steam ${icon('ext')}</a>` : ''}
             ${it.link ? `<a class="news-link" href="${it.link}" data-close>Zum Season-Bereich</a>` : ''}
+            ${it.tune ? `<a class="news-link" href="#tuning" data-news-tune="${esc(it.tune)}" data-close>Zum Motoren-Bereich</a>` : ''}
           </li>`).join('')}</ul>` : '<p class="hint">Noch keine Meldungen.</p>'}
-        <p class="hint news-foot">Steam-Meldungen${N?.updated ? ` vom ${esc(new Date(N.updated).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} Uhr` : ''} – ${ONLINE ? 'neue kommen stündlich automatisch' : 'neue holt „Liste aktualisieren.cmd“'}. Season-Meldungen kommen live aus dem Season-Bereich. Texte der offiziellen Meldungen auf Englisch.</p>
+        <p class="hint news-foot">Steam-Meldungen${N?.updated ? ` vom ${esc(new Date(N.updated).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} Uhr` : ''} – ${ONLINE ? 'neue kommen stündlich automatisch' : 'neue holt „Liste aktualisieren.cmd“'}. Änderungen an Autos, Motor-Swaps und Playlist kommen mit der täglichen Aktualisierung (gegen 5 Uhr). Season-Meldungen kommen live aus dem Season-Bereich. Texte der offiziellen Meldungen auf Englisch.</p>
       </div>`;
     // Alles, was jetzt angezeigt wird, gilt als gelesen; alte Einträge aus dem Speicher räumen
     const ids = new Set(items.map((it) => it.id));
@@ -1612,6 +1695,14 @@
       const dlg = e.currentTarget;
       const car = e.target.closest('[data-se-car]');
       if (car) { dlg.close(); openDetail(car.dataset.seCar); return; }
+      const tl = e.target.closest('[data-news-tune]');
+      if (tl) {
+        // Tuning-Hilfe im passenden Bereich öffnen (Motoren: Tabelle „Nach Motor“)
+        store.ui.tuneMode = tl.dataset.newsTune;
+        if (tl.dataset.newsTune === 'engines') engState.view = 'engine';
+        save();
+        if (location.hash === '#tuning') renderTuning();
+      }
       if (e.target === dlg || e.target.closest('[data-close]')) dlg.close();
     });
   }
