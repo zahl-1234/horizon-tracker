@@ -625,6 +625,17 @@ a { color: inherit; }
 .eng-stock-card .eng-asp { margin: 0; display: inline; }
 .eng-stock-vals { font-variant-numeric: tabular-nums; }
 .eng-stock-card .hint { margin: 2px 0 0; }
+/* Eigene Notizen je Motor */
+.eng-note-ico { display: inline-grid; place-items: center; margin-left: 6px; color: var(--accent); cursor: help; vertical-align: -2px; }
+.eng-note-ico .ic { width: 14px; height: 14px; }
+.eng-note-field { margin-top: 12px; }
+.eng-note-field textarea { min-height: 52px; }
+.eng-note { field-sizing: content; max-height: 240px; }
+.eng-note-row > td { border-top: 0 !important; padding: 0 10px 10px !important; }
+.eng-note-inline { display: block; width: 100%; min-height: 32px; padding: 5px 9px; font-size: 13px; line-height: 1.4; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; resize: vertical; }
+.eng-note-inline:placeholder-shown { background: transparent; border-style: dashed; }
+.eng-note-inline:focus { border-color: var(--accent-line); border-style: solid; outline: none; }
+.eng-note-inline::placeholder, .eng-note-field textarea::placeholder { color: var(--dim); }
 #engOut > .hint:last-child { margin-top: 10px; }
 
 /* ---------------------------------------------------------------- Season */
@@ -827,6 +838,9 @@ a { color: inherit; }
   .eng-table tbody th[scope="row"] { grid-column: 1 / -1; margin-bottom: 4px; }
   .eng-table tbody td.c-origin { grid-column: 1 / -1; }
   .eng-cmp tbody th[scope="row"], .eng-cmp tbody td.c-origin { width: auto; }
+  .eng-table tr.eng-cmp-row { margin-bottom: 0; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .eng-table tr.eng-note-row { display: block; padding: 2px 12px 10px; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+  .eng-note-row > td { display: block; padding: 0 !important; }
   .eng-table tbody td.num { text-align: left; white-space: normal; }
   .eng-table td[data-l]::before { content: attr(data-l); display: block; color: var(--dim); font-size: 11px; font-weight: 500; }
   .eng-detail > td { display: block; padding: 4px 12px 12px !important; }

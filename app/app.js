@@ -41,6 +41,7 @@
     bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
+    note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
   };
   const icon = (name) =>
     `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -102,6 +103,7 @@
       ui: { dashMode: 'all', brandHideDone: false, brandShowAll: false, collTab: 'owned', collView: 'list', collSort: 'name', collDir: 'asc', tuneTab: 'reifen', tuneMode: 'problem', tuneDrive: 'rwd', tunePhase: 'bremsen', tuneProblem: null, ...(s.ui || {}) },
       season: s.season && typeof s.season === 'object' ? s.season : {}, // Häkchen im Season-Bereich
       news: s.news && typeof s.news === 'object' ? s.news : null, // gelesene News
+      engNotes: s.engNotes && typeof s.engNotes === 'object' && !Array.isArray(s.engNotes) ? s.engNotes : {}, // eigene Notizen je Motor
       lastBackup: s.lastBackup || null,
     };
   }
@@ -2155,6 +2157,45 @@
     }
   }
   const engSwapCount = (carId) => (ENG && ENG.cars[carId] ? ENG.cars[carId].swaps.length : 0);
+
+  // Eigene Notizen je Motor (z. B. zum Sound). Schlüssel ist die Motor-ID aus Name + hp.
+  // Ändert ein Daten-Update die hp eines Motors, wandert die Notiz zum gleichnamigen Motor – aber nur, wenn es genau einen gibt.
+  function engRemapNotes() {
+    if (!ENG) return false;
+    const base = (id) => id.replace(/-\d+$/, '');
+    let moved = false;
+    for (const [id, text] of Object.entries(store.engNotes)) {
+      if (ENG_BY_ID.has(id)) continue;
+      const hits = ENG.engines.filter((e) => base(e.id) === base(id));
+      if (hits.length === 1 && !store.engNotes[hits[0].id]) { store.engNotes[hits[0].id] = text; delete store.engNotes[id]; moved = true; }
+    }
+    return moved;
+  }
+  if (engRemapNotes()) save();
+  const engNote = (id) => (typeof store.engNotes[id] === 'string' ? store.engNotes[id] : '');
+  const engNoteTip = (n) => (n.length > 300 ? n.slice(0, 300) + ' …' : n);
+  const engNoteIco = (e) => {
+    const n = engNote(e.id);
+    return `<span class="eng-note-ico" data-eng-note-ico="${esc(e.id)}" role="img" aria-label="${n ? esc('Notiz: ' + engNoteTip(n)) : ''}" title="${esc(engNoteTip(n))}"${n ? '' : ' hidden'}>${icon('note')}</span>`;
+  };
+  let engNoteTimer;
+  function engSetNote(id, val) {
+    // sofort im Speicher (damit ein Neuaufbau nichts verliert), in den Browser-Speicher kurz verzögert
+    if (val.trim()) store.engNotes[id] = val; else delete store.engNotes[id];
+    const n = engNote(id);
+    $$(`[data-eng-note-ico="${id}"]`).forEach((el) => {
+      el.hidden = !n;
+      el.title = engNoteTip(n);
+      el.setAttribute('aria-label', n ? 'Notiz: ' + engNoteTip(n) : '');
+    });
+    clearTimeout(engNoteTimer);
+    engNoteTimer = setTimeout(save, 350);
+  }
+  const engFlushNote = () => { clearTimeout(engNoteTimer); save(); };
+  // Textfeld wächst mit dem Inhalt (für Browser ohne CSS field-sizing)
+  const ENG_NOTE_CSS_SIZING = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('field-sizing', 'content');
+  const engAutosize = (el) => { if (ENG_NOTE_CSS_SIZING || !el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };
+  const engAutosizeAll = (root) => { if (!ENG_NOTE_CSS_SIZING && root) $$('textarea.eng-note', root).forEach(engAutosize); };
   const ASP_NAME = { NA: 'Sauger', ST: 'Turbo', TT: 'Biturbo', QT: 'Vierfach-Turbo', PDSC: 'Kompressor', CSC: 'Zentrifugal-Kompressor', E: 'Elektro' };
   const ASP_FILTER = [['NA', 'Sauger'], ['ST', 'Turbo'], ['TT', 'Biturbo'], ['QT', 'Vierfach-Turbo'], ['SC', 'Kompressor'], ['E', 'Elektro'], ['H', 'Hybrid']];
   const LAYOUT_NAME = { Inline: 'Reihe', V: 'V', Flat: 'Boxer', W: 'W', Rotary: 'Wankel', E: 'Elektro' };
@@ -2189,7 +2230,7 @@
     const from = engState.hpFrom === '' ? null : Number(engState.hpFrom);
     const to = engState.hpTo === '' ? null : Number(engState.hpTo);
     const list = ENG.engines.filter((e) => {
-      if (q && !fold(`${e.name} ${e.origin ? e.origin.text : ''} ${e.origin && e.origin.carId && BY_ID.has(e.origin.carId) ? carTitle(BY_ID.get(e.origin.carId)) : ''}`).includes(q)) return false;
+      if (q && !fold(`${e.name} ${e.origin ? e.origin.text : ''} ${e.origin && e.origin.carId && BY_ID.has(e.origin.carId) ? carTitle(BY_ID.get(e.origin.carId)) : ''} ${engNote(e.id)}`).includes(q)) return false;
       if (engState.asp) {
         const a = engState.asp;
         if (a === 'H' ? !e.hybrid : a === 'SC' ? !['PDSC', 'CSC'].includes(e.asp) : e.asp !== a) return false;
@@ -2254,6 +2295,7 @@
       <div class="eng-detail-grid">
         <div>
           <div class="info-grid eng-facts">${facts.map(([l, v]) => `<div><span>${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
+          <div class="field eng-note-field"><label for="engNoteD">Deine Notiz</label><textarea id="engNoteD" class="eng-note" data-eng-note="${esc(e.id)}" rows="2" placeholder="z. B. Sound, Eindruck, auf welchem Auto ausprobiert …">${esc(engNote(e.id))}</textarea></div>
           ${e.diff ? `<p class="tune-note"><b>Abweichung:</b> ${esc(engDiffNote(e))}.</p>` : ''}
           <h4>Motor-Upgrades <small>(Wiki, englische Bezeichnungen)</small></h4>
           ${upg}
@@ -2279,7 +2321,7 @@
     const rows = list.map((e) => {
       const open = engState.open === e.id;
       return `<tr class="eng-row${open ? ' open' : ''}">
-          <th scope="row" class="c-name" data-l=""><button type="button" class="eng-toggle" data-eng-open="${esc(e.id)}" aria-expanded="${open}"><span class="eng-chev">${open ? '▾' : '▸'}</span><span class="eng-name">${esc(e.name)}</span></button><span class="eng-asp">${esc(engAspText(e))}</span></th>
+          <th scope="row" class="c-name" data-l=""><button type="button" class="eng-toggle" data-eng-open="${esc(e.id)}" aria-expanded="${open}"><span class="eng-chev">${open ? '▾' : '▸'}</span><span class="eng-name">${esc(e.name)}</span></button>${engNoteIco(e)}<span class="eng-asp">${esc(engAspText(e))}</span></th>
           <td class="c-origin" data-l="Herkunft">${engOriginHtml(e)}</td>
           <td class="c-hp num" data-l="hp">${engNum(e.hp)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
           <td class="c-nm num" data-l="Nm">${engNum(e.nm)}</td>
@@ -2315,7 +2357,7 @@
     const swaps = (s ? s.swaps : []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort(bySort);
     const wikiOnly = (CAR_WIKI_ONLY.get(c.id) || []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort(bySort);
     const arrow = (on) => (on ? ' <span class="eng-arrow">▼</span>' : '');
-    const row = (e) => `<tr>
+    const row = (e) => `<tr class="eng-cmp-row">
         <th scope="row" data-l=""><button type="button" class="eng-car-link" data-eng-goto="${esc(e.id)}" title="Details zu diesem Motor">${esc(e.name)}</button><span class="eng-asp">${esc(engAspText(e))}</span></th>
         <td class="c-origin" data-l="Herkunft">${engOriginHtml(e)}</td>
         <td class="num" data-l="hp">${engNum(e.hp)} ${engDelta(e.hp, base.hp)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
@@ -2323,7 +2365,8 @@
         <td class="num" data-l="Gewicht">${engNum(e.kg, 'kg')} ${engDelta(e.kg, base.kg, 'kg', true)}</td>
         <td class="num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
         <td class="num" data-l="Max-hp">${engNum(e.maxHp)}</td>
-      </tr>`;
+      </tr>
+      <tr class="eng-note-row"><td colspan="7"><textarea class="eng-note eng-note-inline" data-eng-note="${esc(e.id)}" rows="1" placeholder="Notiz, z. B. Sound …" aria-label="Notiz zu ${esc(e.name)}">${esc(engNote(e.id))}</textarea></td></tr>`;
     const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">Herkunftsauto</th><th scope="col" aria-sort="${byMax ? 'none' : 'descending'}">hp (± Serie)${arrow(!byMax)}</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col" aria-sort="${byMax ? 'descending' : 'none'}">Max-hp${arrow(byMax)}</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
     return `
       <div class="eng-car-head">
@@ -2366,7 +2409,7 @@
           </div>
           <datalist id="engCarList">${CARS.filter((c) => ENG.cars[c.id] || CAR_WIKI_ONLY.has(c.id)).map((c) => `<option value="${esc(calcCarLabel(c))}"></option>`).join('')}</datalist></div>`
       : `<div class="code-row eng-filter-row">
-          <div class="field"><label for="engQ">Suche</label><input id="engQ" type="search" placeholder="Motor oder Herkunftsauto …" autocomplete="off" value="${esc(engState.q)}"></div>
+          <div class="field"><label for="engQ">Suche</label><input id="engQ" type="search" placeholder="Motor, Herkunftsauto oder Notiz …" autocomplete="off" value="${esc(engState.q)}"></div>
           <div class="field"><label for="engAsp">Aufladung</label><select id="engAsp"><option value="">Alle</option>${opt(ASP_FILTER, engState.asp)}</select></div>
           <div class="field"><label for="engLayout">Bauart</label><select id="engLayout"><option value="">Alle</option>${opt(layouts, engState.layout)}</select></div>
           <div class="field"><label for="engCyl">Zylinder</label><select id="engCyl"><option value="">Alle</option>${opt(cyls.map((n) => [n, n]), engState.cyl)}</select></div>
@@ -2412,6 +2455,7 @@
       </div>
       ${view.html}
       <p class="tune-foot">${view.src.length ? `Eigene Texte auf Grundlage von ${tuneSrcLinks(view.src)}. ` : ''}${esc(view.foot)}</p>`;
+    if (mode === 'engines') engAutosizeAll(v);
     if (focusSel) { const el = $(focusSel, v); if (el) el.focus(); }
   }
 
@@ -2502,10 +2546,12 @@
       const out = $('#engOut');
       if (!out) return;
       out.innerHTML = engResultHtml();
+      engAutosizeAll(out);
       if (focusSel) { const el = $(focusSel, out); if (el) el.focus(); }
     };
     let codeTimer;
     v.addEventListener('input', (e) => {
+      if (e.target.matches('[data-eng-note]')) { engSetNote(e.target.dataset.engNote, e.target.value); engAutosize(e.target); return; }
       if (['codeYFrom', 'codeYTo', 'codeQ'].includes(e.target.id)) {
         const k = { codeYFrom: 'yFrom', codeYTo: 'yTo', codeQ: 'q' }[e.target.id];
         codeState[k] = e.target.value.trim();
@@ -2540,6 +2586,7 @@
       }
     });
     v.addEventListener('change', (e) => {
+      if (e.target.matches('[data-eng-note]')) { engFlushNote(); return; } // beim Verlassen des Feldes sofort speichern
       if (e.target.id === 'calcTire') { calcState.tire = e.target.value; refreshOut(); }
       if (e.target.id === 'codeType') { codeState.type = e.target.value; codeState.shown = 30; refreshCodes(); }
       if (e.target.id === 'codeMine') { codeState.mine = e.target.checked; codeState.shown = 30; refreshCodes(); }
@@ -2552,7 +2599,7 @@
         engState.mine = e.target.checked;
         const out = $('#engOut');
         const det = out && $('.eng-detail td', out);
-        if (det && engState.open && ENG_BY_ID.get(engState.open)) { det.innerHTML = engDetailHtml(ENG_BY_ID.get(engState.open)); const cb = $('[data-eng-mine]', det); if (cb) cb.focus(); }
+        if (det && engState.open && ENG_BY_ID.get(engState.open)) { det.innerHTML = engDetailHtml(ENG_BY_ID.get(engState.open)); engAutosizeAll(det); const cb = $('[data-eng-mine]', det); if (cb) cb.focus(); }
       }
     });
     // Pfeiltasten in Reiterleisten (Kategorien, Kurvenphasen)
@@ -2604,7 +2651,7 @@
 
   function exportBackup() {
     const now = new Date();
-    const payload = { app: 'Horizon Tracker', version: 1, exported: now.toISOString(), cars: store.cars, settings: store.settings };
+    const payload = { app: 'Horizon Tracker', version: 1, exported: now.toISOString(), cars: store.cars, settings: store.settings, engNotes: store.engNotes };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -2638,13 +2685,18 @@
     const entries = Object.entries(data.cars).filter(([, v]) => v && typeof v === 'object');
     const owned = entries.filter(([, v]) => v.owned).length;
     const unknown = entries.filter(([id]) => !BY_ID.has(id)).length;
+    // Motor-Notizen gibt es erst in neueren Backups; ältere lassen die vorhandenen Notizen unverändert
+    const hasNotes = data.engNotes && typeof data.engNotes === 'object' && !Array.isArray(data.engNotes);
+    const notes = hasNotes ? Object.entries(data.engNotes).filter(([, v]) => typeof v === 'string' && v.trim()) : [];
+    const notesTxt = (n) => `${n} Motor-${n === 1 ? 'Notiz' : 'Notizen'}`;
     const ok = await confirmBox(
       'Backup laden?',
-      `Backup vom ${esc(fmtDateTime(data.exported))}: ${owned} Autos im Besitz, ${entries.length} Autos mit Einträgen${unknown ? ` (davon ${unknown} nicht in der aktuellen Liste)` : ''}.<br><br>Deine aktuelle Sammlung (${ownedCount()} im Besitz) wird dadurch <b>ersetzt</b>.`,
+      `Backup vom ${esc(fmtDateTime(data.exported))}: ${owned} Autos im Besitz, ${entries.length} Autos mit Einträgen${unknown ? ` (davon ${unknown} nicht in der aktuellen Liste)` : ''}${hasNotes ? `, ${notesTxt(notes.length)}` : ''}.<br><br>Deine aktuelle Sammlung (${ownedCount()} im Besitz${hasNotes ? `, ${notesTxt(Object.keys(store.engNotes).length)}` : ''}) wird dadurch <b>ersetzt</b>.`,
       'Backup laden',
     );
     if (!ok) return;
     store.cars = Object.fromEntries(entries);
+    if (hasNotes) { store.engNotes = Object.fromEntries(notes); engRemapNotes(); }
     if (data.settings && typeof data.settings === 'object') store.settings = { ...store.settings, ...data.settings };
     save();
     refreshAllCards();
