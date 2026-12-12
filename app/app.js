@@ -660,6 +660,7 @@
         <div class="dlg-foot">
           <button type="button" class="btn ghost" data-detail="compare">${icon('scale')}<span>${store.compare.includes(id) ? 'Aus Vergleich nehmen' : 'Vergleichen'}</span></button>
           ${TUNE && TUNE.calc ? `<button type="button" class="btn ghost" data-detail="tune">${icon('wrench')}<span>Tuning-Rechner</span></button>` : ''}
+          ${engSwapCount(id) ? `<button type="button" class="btn ghost" data-detail="engines">${icon('wrench')}<span>Mögliche Motoren (${engSwapCount(id)})</span></button>` : ''}
           <span class="spacer"></span>
           ${link ? `<a class="ext" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Im Forza-Wiki ansehen ${icon('ext')}</a>` : ''}
         </div>
@@ -704,6 +705,7 @@
       else if (b.dataset.mine === 'photo') setCar(id, { photo: !st(id).photo });
       else if (b.dataset.mine === 'tuned') setCar(id, { tuned: !st(id).tuned });
       else if (b.dataset.detail === 'tune') openTuningCalc(id);
+      else if (b.dataset.detail === 'engines') openEngines(id);
       else if (b.dataset.detail === 'compare') {
         toggleCompare(id);
         b.querySelector('span').textContent = store.compare.includes(id) ? 'Aus Vergleich nehmen' : 'Vergleichen';
@@ -1976,9 +1978,404 @@
     if (ok && btn) { btn.classList.add('copied'); setTimeout(() => btn.classList.remove('copied'), 1200); }
   }
 
+  // ---- Meta-Car-Finder – Recherche-Schnappschuss in daten/meta.js (window.HT_META) + LogikJs Einstufung aus daten/tunes.js
+
+  const META = window.HT_META && Array.isArray(window.HT_META.picks) ? window.HT_META : null;
+  const CLS_ORDER = ['D', 'C', 'B', 'A', 'S1', 'S2', 'R'];
+  const MT_STRENGTH = { 'meta+': 3, meta: 2, strong: 1, tip: 1 };
+  const MT_LABEL = { 'meta+': 'Meta+', meta: 'Meta', strong: 'Stark', tip: 'Empfehlung' };
+  const MT_CLASS = { 'meta+': 't1', meta: 't2', strong: 't4', tip: 't4' };
+  const MT_SRC_ORDER = ['fhstats', 'fh6meta', 'logikj', 'pcgamer', 'redbull'];
+  // Gleichstand-Entscheider: Serienwerte des Autos, eigene Gewichtung je Rennart (Wiki-Werte 0–10)
+  const MT_STAT_W = {
+    road: { speed: 0.3, handling: 0.35, accel: 0.2, braking: 0.15 },
+    street: { speed: 0.25, handling: 0.3, accel: 0.3, braking: 0.15 },
+    touge: { handling: 0.45, accel: 0.25, braking: 0.2, speed: 0.1 },
+    dirt: { offroad: 0.4, handling: 0.25, accel: 0.2, speed: 0.15 },
+    cc: { offroad: 0.5, accel: 0.2, speed: 0.15, handling: 0.15 },
+    drift: { handling: 0.5, accel: 0.5 },
+    drag: { accel: 0.4, launch: 0.35, speed: 0.25 },
+    all: { speed: 0.2, handling: 0.2, accel: 0.2, launch: 0.1, braking: 0.1, offroad: 0.2 },
+  };
+  const metaState = { race: 'all', cls: 'all', type: '', yFrom: '', yTo: '', shown: 30 };
+
+  function statScore(c, race) {
+    const w = MT_STAT_W[race] || MT_STAT_W.all;
+    if (!c.stats) return 0;
+    return Object.entries(w).reduce((s, [k, f]) => s + (Number(c.stats[k]) || 0) * f, 0);
+  }
+
+  function metaRanking() {
+    const { race, cls } = metaState;
+    const rows = new Map();
+    const row = (id) => {
+      if (!rows.has(id)) rows.set(id, { car: BY_ID.get(id), src: new Map(), tunes: [] });
+      return rows.get(id);
+    };
+    // Quellen ohne Klasse (Guides) zählen nur, wenn das Auto serienmäßig nicht über der gewählten Klasse liegt
+    const stockFits = (c) => cls === 'all' || CLS_ORDER.indexOf(c.cls) <= CLS_ORDER.indexOf(cls);
+    for (const p of META.picks) {
+      const c = BY_ID.get(p.car);
+      if (!c) continue;
+      if (race !== 'all' && !p.race.includes(race)) continue;
+      if (p.cls ? cls !== 'all' && p.cls !== cls : !stockFits(c)) continue;
+      const r = row(p.car);
+      const prev = r.src.get(p.src);
+      const classes = new Set(prev ? prev.classes : []);
+      if (p.cls) classes.add(p.cls);
+      const better = !prev || MT_STRENGTH[p.tier] > MT_STRENGTH[prev.tier];
+      r.src.set(p.src, {
+        tier: better ? p.tier : prev.tier,
+        label: MT_LABEL[better ? p.tier : prev.tier],
+        url: (better ? p.url : prev.url) || META.sources[p.src]?.url,
+        classes,
+      });
+    }
+    if (TUNES) {
+      for (const t of TUNES.tunes) {
+        if (!t.carId || !BY_ID.has(t.carId)) continue;
+        if (race !== 'all' && !t.types.includes(race)) continue;
+        if (cls !== 'all' && t.cls !== cls) continue;
+        row(t.carId).tunes.push(t);
+      }
+    }
+    const list = [];
+    for (const r of rows.values()) {
+      const c = r.car;
+      if (metaState.type && c.type !== metaState.type) continue;
+      if (metaState.yFrom && !(c.year >= Number(metaState.yFrom))) continue;
+      if (metaState.yTo && !(c.year <= Number(metaState.yTo))) continue;
+      r.tunes.sort((a, b) => tuneTier(a) - tuneTier(b));
+      r.best = r.tunes[0] || null;
+      r.lt = r.best ? tuneTier(r.best) : 9;
+      if (r.lt <= 4) {
+        r.src.set('logikj', {
+          tier: r.lt === 1 ? 'meta+' : r.lt === 2 ? 'meta' : 'strong',
+          label: TIER_LABEL[r.lt],
+          url: TUNES.source,
+          classes: new Set(r.tunes.filter((t) => tuneTier(t) === r.lt).map((t) => t.cls).filter(Boolean)),
+        });
+      }
+      r.count = r.src.size;
+      r.sum = [...r.src.values()].reduce((s, v) => s + MT_STRENGTH[v.tier], 0);
+      r.stat = statScore(c, race);
+      list.push(r);
+    }
+    // Rangfolge: Anzahl Quellen → Stärke der Nennungen → LogikJs Einstufung → Serienwerte
+    list.sort((a, b) => b.count - a.count || b.sum - a.sum || a.lt - b.lt || b.stat - a.stat || a.car._d - b.car._d);
+    return list;
+  }
+
+  function metaResultHtml() {
+    const list = metaRanking();
+    if (!list.length) return '<div class="empty">Für diese Filter nennt keine Quelle ein Auto, und LogikJs Liste hat keinen passenden Tune.</div>';
+    const named = list.filter((r) => r.count > 0);
+    const shown = list.slice(0, metaState.shown);
+    const srcName = (id) => (id === 'logikj' ? 'LogikJ' : META.sources[id]?.name || id);
+    const chip = (id, s) => {
+      const k = metaState.cls === 'all' && s.classes.size ? ` · ${[...s.classes].sort((a, b) => CLS_ORDER.indexOf(a) - CLS_ORDER.indexOf(b)).join('/')}` : '';
+      return `<a class="mt-src" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(srcName(id))}: ${esc(s.label)}${esc(k)} – Quelle öffnen"><span>${esc(srcName(id))}</span><span class="code-tier ${MT_CLASS[s.tier]}">${esc(s.label)}</span>${k ? `<span class="mt-k">${esc(k.slice(3))}</span>` : ''}</a>`;
+    };
+    let dividerDone = false;
+    const rowHtml = (r, i) => {
+      const c = r.car;
+      const own = isOwned(c.id);
+      const srcs = [...r.src.entries()].sort((a, b) => MT_SRC_ORDER.indexOf(a[0]) - MT_SRC_ORDER.indexOf(b[0]));
+      let divider = '';
+      if (!r.count && !dividerDone) {
+        dividerDone = true;
+        divider = '<li class="mt-divider">Ohne Meta-Nennung – nur ein Tune in LogikJs Liste, nach Serienwerten sortiert</li>';
+      }
+      const t = r.best;
+      return `${divider}<li class="panel mt-row${own ? ' owned' : ''}">
+        <span class="mt-rank">${i + 1}</span>
+        <button type="button" class="code-thumb media" data-code-car="${esc(c.id)}" aria-label="Details: ${esc(carTitle(c))}">${imgHtml(c)}</button>
+        <div class="mt-car">
+          <b>${esc(`${c.make} ${c.model}`)}</b>
+          <span>${esc(c.year)} · ${esc(c.type || '')}</span>
+          <span class="code-badges">${classBadge(c)}${own ? `<span class="code-own">${icon('check')}Im Besitz</span>` : ''}</span>
+        </div>
+        <div class="mt-srcs">
+          <span class="mt-count">${r.count ? `${r.count} ${r.count === 1 ? 'Quelle' : 'Quellen'}` : 'keine Meta-Nennung'}</span>
+          ${srcs.map(([id, s]) => chip(id, s)).join('')}
+        </div>
+        <div class="mt-code">
+          ${t ? `<button type="button" class="code-copy" data-code-copy="${esc(t.code)}" title="Code kopieren"><span>${esc(t.code)}</span>${icon('copy')}</button>
+          <span class="mt-tune">${t.cls && !(t.name || '').includes(t.cls) ? `${esc(t.cls)} · ` : ''}${esc(t.name || 'Tune')}${r.tunes.length > 1 ? ` · +${r.tunes.length - 1} weitere unter „Tune-Codes“` : ''}</span>` : '<span class="mt-tune">Kein passender Tune in LogikJs Liste</span>'}
+        </div>
+      </li>`;
+    };
+    return `<p class="code-count"><b>${named.length}</b> ${named.length === 1 ? 'Auto' : 'Autos'} mit Meta-Nennung${list.length > named.length ? ` · ${list.length - named.length} weitere nur mit Tune` : ''} · Rang nach Anzahl Quellen, dann Stärke der Nennung, dann LogikJs Einstufung, bei Gleichstand nach Serienwerten <span class="code-hint">(eigene Gewichtung)</span></p>
+      <ol class="mt-list">${shown.map(rowHtml).join('')}</ol>
+      ${list.length > shown.length ? `<div class="code-more"><button type="button" class="btn" data-meta-more>Weitere ${Math.min(30, list.length - shown.length)} Autos zeigen (${list.length - shown.length} übrig)</button></div>` : ''}`;
+  }
+
+  function tuneMetaView() {
+    const types = [...new Set(CARS.map((c) => c.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+    const seg = (attr, items, cur) => items.map(([id, name]) => `<button type="button" data-${attr}="${esc(id)}" aria-pressed="${id === cur}">${esc(name)}</button>`).join('');
+    const srcLinks = Object.entries(META.sources).map(([, s]) => `<a class="ext" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ${icon('ext')}</a> (${esc(s.note)})`).join(' · ');
+    return {
+      lead: 'Meta-Autos finden: Rennart, Klasse, Kategorie und Baujahr wählen – die Autos, die die meisten Quellen als stark führen, mit dem besten passenden Tune-Code.',
+      foot: 'Die Recherche ist ein Schnappschuss und aktualisiert sich nicht von selbst – LogikJs Tunes schon (täglich). Quellen überschneiden sich teilweise (fhstats nutzt für R auch arpanjprs Tabelle, fh6meta wertet Noa Miyakos Tabelle aus), „3 Quellen“ heißt also nicht drei unabhängige Tests.',
+      src: [],
+      html: `
+      <div class="panel code-filters">
+        <div class="field"><span class="lbl">Rennart</span><span class="seg seg-wrap">${seg('meta-race', RACE_TYPES, metaState.race)}</span></div>
+        <div class="field"><span class="lbl">Klasse</span><span class="seg seg-wrap">${seg('meta-cls', [['all', 'Alle'], ...CLS_ORDER.map((k) => [k, k])], metaState.cls)}</span></div>
+        <div class="code-row mt-filter-row">
+          <div class="field"><label for="metaType">Fahrzeugkategorie</label><select id="metaType"><option value="">Egal</option>${types.map((t) => `<option ${t === metaState.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+          <div class="field"><label for="metaYFrom">Baujahr von</label><input id="metaYFrom" type="number" inputmode="numeric" min="1900" max="2100" placeholder="z. B. 1990" value="${esc(metaState.yFrom)}"></div>
+          <div class="field"><label for="metaYTo">bis</label><input id="metaYTo" type="number" inputmode="numeric" min="1900" max="2100" placeholder="z. B. 2005" value="${esc(metaState.yTo)}"></div>
+        </div>
+      </div>
+      <div id="metaOut" aria-live="polite">${metaResultHtml()}</div>
+      <p class="tune-foot">Recherche vom ${esc(new Date(META.updated).toLocaleDateString('de-DE'))}: ${srcLinks}. Dazu <a class="ext" href="${esc(TUNES ? TUNES.source : '#')}" target="_blank" rel="noopener noreferrer">LogikJs Tune-Tabelle ${icon('ext')}</a> (Top-Pick/Meta/Sehr stark/Stark, aus seiner Liste abgeleitet). Zum Gegenprüfen ohne Übernahme: <a class="ext" href="https://forza.labsgg.com/top-lists" target="_blank" rel="noopener noreferrer">ForzaLabs Top-Lists ${icon('ext')}</a> · <a class="ext" href="https://forzahub.io/" target="_blank" rel="noopener noreferrer">forzahub ${icon('ext')}</a>. Übernommen sind nur die oberen Stufen (Meta+, Meta, Strong bzw. Guide-Empfehlungen), „Offmeta“ und tiefere Stufen nicht.</p>`,
+    };
+  }
+
+  // ---- Motoren (Engine Swaps): forza.net = welches Auto welchen Motor bekommt, Wiki = Gewicht, Preis, Max-Werte, Upgrades
+
+  const ENG = window.HT_ENGINES && Array.isArray(window.HT_ENGINES.engines) ? window.HT_ENGINES : null;
+  const ENG_BY_ID = new Map();
+  const ENG_CARS = new Map(); // Motor → [{id, stock}]
+  const ENG_WIKI_ONLY = new Map(); // Motor → [carId] (nur im Wiki, bei forza.net nicht)
+  const CAR_WIKI_ONLY = new Map(); // Auto → [engId]
+  if (ENG) {
+    ENG.engines.forEach((e) => { ENG_BY_ID.set(e.id, e); ENG_CARS.set(e.id, []); ENG_WIKI_ONLY.set(e.id, []); });
+    for (const [carId, s] of Object.entries(ENG.cars)) {
+      if (!BY_ID.has(carId)) continue;
+      if (s.stock && ENG_CARS.has(s.stock)) ENG_CARS.get(s.stock).push({ id: carId, stock: true });
+      for (const e of s.swaps) if (ENG_CARS.has(e)) ENG_CARS.get(e).push({ id: carId, stock: false });
+    }
+    for (const [carId, e] of ENG.wikiOnly || []) {
+      if (!BY_ID.has(carId) || !ENG_WIKI_ONLY.has(e)) continue;
+      ENG_WIKI_ONLY.get(e).push(carId);
+      if (!CAR_WIKI_ONLY.has(carId)) CAR_WIKI_ONLY.set(carId, []);
+      CAR_WIKI_ONLY.get(carId).push(e);
+    }
+  }
+  const engSwapCount = (carId) => (ENG && ENG.cars[carId] ? ENG.cars[carId].swaps.length : 0);
+  const ASP_NAME = { NA: 'Sauger', ST: 'Turbo', TT: 'Biturbo', QT: 'Vierfach-Turbo', PDSC: 'Kompressor', CSC: 'Zentrifugal-Kompressor', E: 'Elektro' };
+  const ASP_FILTER = [['NA', 'Sauger'], ['ST', 'Turbo'], ['TT', 'Biturbo'], ['QT', 'Vierfach-Turbo'], ['SC', 'Kompressor'], ['E', 'Elektro'], ['H', 'Hybrid']];
+  const LAYOUT_NAME = { Inline: 'Reihe', V: 'V', Flat: 'Boxer', W: 'W', Rotary: 'Wankel', E: 'Elektro' };
+  const ENG_COLS = [
+    ['name', 'Motor'], ['origin', 'Herkunftsauto'], ['ps', 'PS'], ['nm', 'Nm'], ['kg', 'Gewicht'], ['price', 'Preis'], ['maxPs', 'Max-PS'], ['maxNm', 'Max-Nm'],
+  ];
+  const engState = { view: 'engine', q: '', asp: '', layout: '', cyl: '', psFrom: '', psTo: '', basis: 'stock', sort: 'ps', dir: 'desc', open: null, mine: false, carId: null };
+  let engLabels = null; // Auto-Name → ID fürs Suchfeld
+
+  const engAspText = (e) => (e.asp === 'E' ? 'Elektro' : (ASP_NAME[e.asp] || e.asp) + (e.hybrid ? ' + Hybrid' : ''));
+  const engBuildText = (e) => (e.layout === 'E' ? 'Elektromotor' : [e.layout ? (LAYOUT_NAME[e.layout] || e.layout) + (e.cyl ? '-' + e.cyl : '') : null, e.disp ? e.disp.replace('L', ' l').replace('.', ',') : null].filter(Boolean).join(' · '));
+  const engNum = (n, unit) => (n == null ? '<span class="eng-na">–</span>' : `${fmtN(n)}${unit ? ' ' + unit : ''}`);
+  // lowerBetter: beim Gewicht ist weniger besser (grün), mehr schlechter (rot)
+  const engDelta = (a, b, unit, lowerBetter = false) => {
+    if (a == null || b == null) return '';
+    const d = a - b;
+    const good = lowerBetter ? d < 0 : d > 0;
+    return `<span class="eng-delta ${d === 0 ? '' : good ? 'up' : 'down'}">${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmtN(Math.abs(d))}${unit ? ' ' + unit : ''}</span>`;
+  };
+  const engStand = () => {
+    const d = ENG && ENG.stand ? new Date(ENG.stand + ' UTC') : null;
+    return d && !isNaN(d) ? d.toLocaleDateString('de-DE') : ENG && ENG.stand ? ENG.stand : 'unbekannt';
+  };
+  const engDiffNote = (e) => (e.diff ? `Wiki nennt ${fmtN(e.diff.ps)} PS / ${fmtN(e.diff.nm)} Nm – hier gilt forza.net` : '');
+
+  function engFiltered() {
+    const q = fold(engState.q).trim();
+    const from = engState.psFrom === '' ? null : Number(engState.psFrom);
+    const to = engState.psTo === '' ? null : Number(engState.psTo);
+    const list = ENG.engines.filter((e) => {
+      if (q && !fold(`${e.name} ${e.origin ? e.origin.text : ''} ${e.origin && e.origin.carId && BY_ID.has(e.origin.carId) ? carTitle(BY_ID.get(e.origin.carId)) : ''}`).includes(q)) return false;
+      if (engState.asp) {
+        const a = engState.asp;
+        if (a === 'H' ? !e.hybrid : a === 'SC' ? !['PDSC', 'CSC'].includes(e.asp) : e.asp !== a) return false;
+      }
+      if (engState.layout && e.layout !== engState.layout) return false;
+      if (engState.cyl && String(e.cyl) !== engState.cyl) return false;
+      const ps = engState.basis === 'max' ? e.maxPs : e.ps;
+      if ((from != null || to != null) && ps == null) return false;
+      if (from != null && ps < from) return false;
+      if (to != null && ps > to) return false;
+      return true;
+    });
+    const k = engState.sort;
+    const originName = (e) => (e.origin ? (e.origin.carId && BY_ID.has(e.origin.carId) ? carTitle(BY_ID.get(e.origin.carId)) : e.origin.text) : null);
+    const val = (e) => (k === 'name' ? e.name : k === 'origin' ? originName(e) : e[k]);
+    const dir = engState.dir === 'asc' ? 1 : -1;
+    return list.sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x == null && y == null) return a.ps - b.ps;
+      if (x == null) return 1; // fehlende Werte immer ans Ende
+      if (y == null) return -1;
+      const r = typeof x === 'string' ? x.localeCompare(y, 'de', { numeric: true }) : x - y;
+      return r * dir || (b.ps - a.ps);
+    });
+  }
+
+  function engCarItem(carId, stock) {
+    const c = BY_ID.get(carId);
+    if (!c) return '';
+    const own = isOwned(carId);
+    return `<li>
+        <span class="eng-own${own ? ' on' : ''}" title="${own ? 'Im Besitz' : 'Nicht im Besitz'}">${own ? icon('check') : ''}</span>
+        ${classBadge(c)}
+        <button type="button" class="eng-car-link" data-eng-car="${esc(carId)}">${esc(carTitle(c))} <span class="eng-year">${esc(c.year ?? '')}</span></button>
+        ${stock ? '<span class="eng-stock-tag">Serie</span>' : ''}
+      </li>`;
+  }
+
+  function engDetailHtml(e) {
+    const all = ENG_CARS.get(e.id) || [];
+    const sorted = all.slice().sort((a, b) => (b.stock - a.stock) || carTitle(BY_ID.get(a.id)).localeCompare(carTitle(BY_ID.get(b.id)), 'de'));
+    const cars = engState.mine ? sorted.filter((x) => isOwned(x.id)) : sorted;
+    const wikiOnly = (ENG_WIKI_ONLY.get(e.id) || []).filter((id) => !engState.mine || isOwned(id));
+    const facts = [
+      ['Bauart', engBuildText(e) || '–'],
+      ['Aufladung', engAspText(e)],
+      ['Lader-Umbau möglich', e.conv && e.conv.length ? e.conv.map((a) => ASP_NAME[a] || a).join(', ') : 'keiner'],
+      ['Im Spiel seit', e.series != null ? `Series ${e.series}` : 'unbekannt'],
+    ];
+    const upg = e.upgrades && e.upgrades.length
+      ? `<ul class="eng-upg">${e.upgrades.map(([part, stages]) => `<li><span>${esc(part)}</span><span class="eng-stages">${stages.map((s) => `<i>${esc(s)}</i>`).join('')}</span></li>`).join('')}</ul>`
+      : `<p class="hint">${e.asp === 'E' || e.wiki ? 'Laut Wiki keine Motor-Upgrades.' : 'Keine Angabe – der Motor fehlt im Wiki.'}</p>`;
+    return `
+      <div class="eng-detail-grid">
+        <div>
+          <div class="info-grid eng-facts">${facts.map(([l, v]) => `<div><span>${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
+          ${e.diff ? `<p class="tune-note"><b>Abweichung:</b> ${esc(engDiffNote(e))}.</p>` : ''}
+          <h4>Motor-Upgrades <small>(Wiki, englische Bezeichnungen)</small></h4>
+          ${upg}
+          <p class="hint">Gewicht nach Upgrades: dafür gibt es keine Quelle. „Gewicht“ ist das Motorgewicht ab Werk.${e.wiki ? ` <a class="ext" href="https://forza.fandom.com/wiki/${esc(encodeURIComponent(e.wiki.replace(/ /g, '_')))}" target="_blank" rel="noopener noreferrer">Wiki-Seite ${icon('ext')}</a>` : ''}</p>
+        </div>
+        <div>
+          <div class="eng-cars-head">
+            <h4>Autos mit diesem Motor <small>(${cars.length}${engState.mine ? ` von ${all.length}` : ''})</small></h4>
+            <label class="code-mine"><input type="checkbox" data-eng-mine ${engState.mine ? 'checked' : ''}> Nur meine Autos</label>
+          </div>
+          ${cars.length ? `<ul class="eng-cars">${cars.map((x) => engCarItem(x.id, x.stock)).join('')}</ul>` : `<p class="hint">${engState.mine ? 'Keines deiner Autos kann diesen Motor bekommen.' : 'forza.net nennt kein Auto für diesen Motor.'}</p>`}
+          ${wikiOnly.length ? `<details class="eng-wiki-only"><summary><span class="warnish">Nur im Wiki gelistet (${wikiOnly.length})</span> – bei forza.net nicht, daher nicht bestätigt</summary><ul class="eng-cars">${wikiOnly.map((id) => engCarItem(id, false)).join('')}</ul></details>` : ''}
+        </div>
+      </div>`;
+  }
+
+  function engTableHtml() {
+    const list = engFiltered();
+    const head = ENG_COLS.map(([k, l]) => {
+      const on = engState.sort === k;
+      return `<th scope="col" class="c-${k}" aria-sort="${on ? (engState.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" data-eng-sort="${k}">${l}<span class="eng-arrow">${on ? (engState.dir === 'asc' ? '▲' : '▼') : ''}</span></button></th>`;
+    }).join('');
+    const rows = list.map((e) => {
+      const open = engState.open === e.id;
+      const o = e.origin;
+      const oc = o && o.carId ? BY_ID.get(o.carId) : null;
+      return `<tr class="eng-row${open ? ' open' : ''}">
+          <th scope="row" class="c-name" data-l=""><button type="button" class="eng-toggle" data-eng-open="${esc(e.id)}" aria-expanded="${open}"><span class="eng-chev">${open ? '▾' : '▸'}</span><span class="eng-name">${esc(e.name)}</span></button><span class="eng-asp">${esc(engAspText(e))}</span></th>
+          <td class="c-origin" data-l="Herkunft">${oc ? `<button type="button" class="eng-car-link" data-eng-car="${esc(oc.id)}">${esc(carTitle(oc))}</button>` : o ? esc(o.text) : '<span class="eng-na">–</span>'}</td>
+          <td class="c-ps num" data-l="PS">${engNum(e.ps)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
+          <td class="c-nm num" data-l="Nm">${engNum(e.nm)}</td>
+          <td class="c-kg num" data-l="Gewicht">${engNum(e.kg, 'kg')}</td>
+          <td class="c-price num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
+          <td class="c-maxPs num" data-l="Max-PS">${engNum(e.maxPs)}</td>
+          <td class="c-maxNm num" data-l="Max-Nm">${engNum(e.maxNm)}</td>
+        </tr>${open ? `<tr class="eng-detail"><td colspan="8">${engDetailHtml(e)}</td></tr>` : ''}`;
+    }).join('');
+    const sortSel = `<label class="eng-sort-m">Sortieren <select id="engSortM">${ENG_COLS.flatMap(([k, l]) => [['desc', '↓'], ['asc', '↑']].map(([d, a]) => `<option value="${k}|${d}" ${engState.sort === k && engState.dir === d ? 'selected' : ''}>${l} ${a}</option>`)).join('')}</select></label>`;
+    return `<div class="eng-count-row"><p class="code-count"><b>${list.length}</b> von ${ENG.engines.length} Motoren · Zeile anklicken für Upgrades und Autos</p>${sortSel}</div>
+      ${list.length ? `<div class="eng-scroll"><table class="eng-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Kein Motor passt zu den Filtern.</div>'}`;
+  }
+
+  function engCarHtml() {
+    const c = engState.carId ? BY_ID.get(engState.carId) : null;
+    if (!c) return '<p class="hint">Auto suchen, um alle möglichen Motoren mit dem Serienmotor zu vergleichen.</p>';
+    const s = ENG.cars[c.id];
+    const stock = s && s.stock ? ENG_BY_ID.get(s.stock) : null;
+    const base = stock ? { ps: stock.ps, nm: stock.nm, kg: stock.kg } : { ps: c.specs?.ps ?? null, nm: c.specs?.nm ?? null, kg: null };
+    const stockHtml = stock
+      ? `<div class="eng-stock-card"><span class="lbl">Serienmotor (forza.net)</span>
+          <b>${esc(stock.name)}</b> <span class="eng-asp">${esc(engAspText(stock))}</span>
+          <span class="eng-stock-vals">${engNum(stock.ps, 'PS')} · ${engNum(stock.nm, 'Nm')} · ${engNum(stock.kg, 'kg')}</span></div>`
+      : `<div class="eng-stock-card"><span class="lbl">Serienmotor</span>
+          ${c.specs ? `<b>${esc([c.specs.engine, c.specs.disp ? fmtN(c.specs.disp, 1) + ' l' : null, c.specs.asp].filter(Boolean).join(' · ') || 'Motor')}</b>
+          <span class="eng-stock-vals">${engNum(c.specs.ps, 'PS')} · ${engNum(c.specs.nm, 'Nm')} · Gewicht unbekannt</span>
+          <span class="hint">forza.net führt den Serienmotor dieses Autos nicht. Werte aus den Wiki-Fahrzeugdaten (Serienzustand, nicht speziell FH6).</span>` : '<span class="hint">Keine Angaben zum Serienmotor.</span>'}</div>`;
+    const swaps = (s ? s.swaps : []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort((a, b) => b.ps - a.ps);
+    const wikiOnly = (CAR_WIKI_ONLY.get(c.id) || []).map((id) => ENG_BY_ID.get(id)).filter(Boolean);
+    const row = (e) => `<tr>
+        <th scope="row" data-l=""><button type="button" class="eng-car-link" data-eng-goto="${esc(e.id)}" title="Details zu diesem Motor">${esc(e.name)}</button><span class="eng-asp">${esc(engAspText(e))}</span></th>
+        <td class="num" data-l="PS">${engNum(e.ps)} ${engDelta(e.ps, base.ps)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
+        <td class="num" data-l="Nm">${engNum(e.nm)} ${engDelta(e.nm, base.nm)}</td>
+        <td class="num" data-l="Gewicht">${engNum(e.kg, 'kg')} ${engDelta(e.kg, base.kg, 'kg', true)}</td>
+        <td class="num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
+        <td class="num" data-l="Max-PS">${engNum(e.maxPs)}</td>
+      </tr>`;
+    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">PS (± Serie)</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col">Max-PS</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
+    return `
+      <div class="eng-car-head">
+        <button type="button" class="code-thumb media" data-eng-car="${esc(c.id)}" aria-label="Details: ${esc(carTitle(c))}">${imgHtml(c)}</button>
+        <div><div class="eyebrow">${esc(c.make)} · ${esc(c.year ?? '')}</div><h3>${esc(c.model)} ${classBadge(c)}</h3>${stockHtml}</div>
+      </div>
+      ${swaps.length ? `<p class="code-count"><b>${swaps.length}</b> mögliche ${swaps.length === 1 ? 'Motor' : 'Motoren'} laut forza.net${base.kg == null ? ' · Gewichtsvergleich nur, wenn das Gewicht des Serienmotors bekannt ist' : ''}</p>${table(swaps)}` : '<p class="hint">forza.net nennt für dieses Auto keine Motor-Swaps.</p>'}
+      ${wikiOnly.length ? `<details class="eng-wiki-only"><summary><span class="warnish">Nur im Wiki gelistet (${wikiOnly.length})</span> – bei forza.net nicht, daher nicht bestätigt</summary>${table(wikiOnly)}</details>` : ''}
+      <p class="hint">Gewicht nach Upgrades: dafür gibt es keine Quelle. Verglichen wird das Motorgewicht ab Werk.</p>`;
+  }
+
+  function engResultHtml() {
+    return engState.view === 'car' ? engCarHtml() : engTableHtml();
+  }
+
+  function openEngines(carId) {
+    engState.view = 'car';
+    engState.carId = carId;
+    store.ui.tuneMode = 'engines';
+    save();
+    if (detailDlg.open) detailDlg.close();
+    if (location.hash === '#tuning') renderTuning();
+    else location.hash = '#tuning';
+    window.scrollTo(0, 0);
+  }
+
+  function tuneEnginesView() {
+    const seg = (attr, items, cur) => items.map(([id, name]) => `<button type="button" data-${attr}="${esc(id)}" aria-pressed="${id === cur}">${esc(name)}</button>`).join('');
+    const opt = (items, cur) => items.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const layouts = Object.entries(LAYOUT_NAME).filter(([k]) => ENG.engines.some((e) => e.layout === k));
+    const cyls = [...new Set(ENG.engines.map((e) => e.cyl).filter((n) => n != null))].sort((a, b) => a - b);
+    if (!engLabels) { engLabels = new Map(); CARS.forEach((c) => engLabels.set(calcCarLabel(c), c.id)); }
+    const car = engState.carId ? BY_ID.get(engState.carId) : null;
+    const filters = engState.view === 'car'
+      ? `<div class="field"><label for="engCar">Auto</label>
+          <div class="calc-car-row">
+            <input id="engCar" type="search" list="engCarList" placeholder="Marke oder Modell suchen …" autocomplete="off" value="${car ? esc(calcCarLabel(car)) : ''}">
+            ${car ? '<button type="button" class="btn small ghost" data-eng-clear>Leeren</button>' : ''}
+          </div>
+          <datalist id="engCarList">${CARS.filter((c) => ENG.cars[c.id] || CAR_WIKI_ONLY.has(c.id)).map((c) => `<option value="${esc(calcCarLabel(c))}"></option>`).join('')}</datalist></div>`
+      : `<div class="code-row eng-filter-row">
+          <div class="field"><label for="engQ">Suche</label><input id="engQ" type="search" placeholder="Motor oder Herkunftsauto …" autocomplete="off" value="${esc(engState.q)}"></div>
+          <div class="field"><label for="engAsp">Aufladung</label><select id="engAsp"><option value="">Alle</option>${opt(ASP_FILTER, engState.asp)}</select></div>
+          <div class="field"><label for="engLayout">Bauart</label><select id="engLayout"><option value="">Alle</option>${opt(layouts, engState.layout)}</select></div>
+          <div class="field"><label for="engCyl">Zylinder</label><select id="engCyl"><option value="">Alle</option>${opt(cyls.map((n) => [n, n]), engState.cyl)}</select></div>
+        </div>
+        <div class="code-row eng-ps-row">
+          <div class="field"><label for="engPsFrom">PS von</label><input id="engPsFrom" type="number" inputmode="numeric" min="0" max="5000" placeholder="z. B. 300" value="${esc(engState.psFrom)}"></div>
+          <div class="field"><label for="engPsTo">bis</label><input id="engPsTo" type="number" inputmode="numeric" min="0" max="5000" placeholder="z. B. 600" value="${esc(engState.psTo)}"></div>
+          <div class="field"><span class="lbl">PS-Bereich gilt für</span><span class="seg">${seg('eng-basis', [['stock', 'Serien-PS'], ['max', 'Max-PS']], engState.basis)}</span></div>
+        </div>`;
+    return {
+      lead: 'Motor-Swaps: alle Motoren mit Leistung, Gewicht, Preis und Upgrades – und welche Autos welchen Motor bekommen können.',
+      foot: 'forza.net gilt für die Zuordnung Auto ↔ Motor sowie PS und Nm. Gewicht, Preis, Max-Werte und Upgrades stammen aus dem Forza-Wiki (umgerechnet von hp, lb-ft und lb). Weichen die Quellen ab, steht ein gelbes Ausrufezeichen dabei. Beides wird täglich neu eingelesen.',
+      src: [],
+      html: `
+      <div class="panel code-filters">
+        <div class="field"><span class="lbl">Ansicht</span><span class="seg">${seg('eng-view', [['engine', 'Nach Motor'], ['car', 'Nach Auto']], engState.view)}</span></div>
+        ${filters}
+      </div>
+      <div id="engOut" aria-live="polite">${engResultHtml()}</div>
+      <p class="tune-foot">Quellen: <a class="ext" href="${esc(ENG.sources.forza)}" target="_blank" rel="noopener noreferrer">forza.net Engine-Swap-Liste ${icon('ext')}</a> (Stand ${esc(engStand())}) · <a class="ext" href="${esc(ENG.sources.wiki)}" target="_blank" rel="noopener noreferrer">Forza-Wiki: Engine Swap ${icon('ext')}</a> und die einzelnen Motorseiten.</p>`,
+    };
+  }
+
   // ---- Gerüst
 
-  const TUNE_MODES = [['problem', 'Problem lösen'], ['lookup', 'Nachschlagen'], ['calc', 'Rechner'], ['codes', 'Tune-Codes']];
+  const TUNE_MODES = [['problem', 'Problem lösen'], ['lookup', 'Nachschlagen'], ['calc', 'Rechner'], ['codes', 'Tune-Codes'], ['meta', 'Meta-Autos'], ['engines', 'Motoren']];
 
   function renderTuning(focusSel) {
     const v = $('#view-tuning');
@@ -1986,13 +2383,13 @@
       v.innerHTML = '<div class="empty">Die Inhalte der Tuning-Hilfe fehlen (<code>app/tuning-daten.js</code>).</div>';
       return;
     }
-    const modes = TUNE_MODES.filter(([m]) => m === 'lookup' || (m === 'problem' && TUNE.problems) || (m === 'calc' && TUNE.calc) || (m === 'codes' && TUNES));
+    const modes = TUNE_MODES.filter(([m]) => m === 'lookup' || (m === 'problem' && TUNE.problems) || (m === 'calc' && TUNE.calc) || (m === 'codes' && TUNES) || (m === 'meta' && META) || (m === 'engines' && ENG));
     const mode = modes.some(([m]) => m === store.ui.tuneMode) ? store.ui.tuneMode : modes[0][0];
-    const view = mode === 'lookup' ? tuneLookupView() : mode === 'calc' ? tuneCalcView() : mode === 'codes' ? tuneCodesView() : tuneProblemView();
+    const view = mode === 'lookup' ? tuneLookupView() : mode === 'calc' ? tuneCalcView() : mode === 'codes' ? tuneCodesView() : mode === 'meta' ? tuneMetaView() : mode === 'engines' ? tuneEnginesView() : tuneProblemView();
     v.innerHTML = `
       <div class="page-head">
         <div><h1>Tuning-Hilfe</h1><p>${esc(view.lead)}</p></div>
-        ${modes.length > 1 ? `<span class="seg" role="group" aria-label="Bereich der Tuning-Hilfe">${modes
+        ${modes.length > 1 ? `<span class="seg seg-wrap tune-modes" role="group" aria-label="Bereich der Tuning-Hilfe">${modes
           .map(([m, name]) => `<button type="button" data-tune-mode="${m}" aria-pressed="${m === mode}">${name}</button>`)
           .join('')}</span>` : ''}
       </div>
@@ -2040,6 +2437,38 @@
       const cc = e.target.closest('[data-code-car]');
       if (cc) { openDetail(cc.dataset.codeCar); return; }
       if (e.target.closest('[data-code-more]')) { codeState.shown += 30; refreshCodes(); return; }
+      // Meta-Autos
+      const mr = e.target.closest('[data-meta-race]');
+      if (mr) { metaState.race = mr.dataset.metaRace; metaState.shown = 30; renderTuning(`[data-meta-race="${metaState.race}"]`); return; }
+      const mc = e.target.closest('[data-meta-cls]');
+      if (mc) { metaState.cls = mc.dataset.metaCls; metaState.shown = 30; renderTuning(`[data-meta-cls="${metaState.cls}"]`); return; }
+      if (e.target.closest('[data-meta-more]')) { metaState.shown += 30; refreshMeta(); return; }
+      // Motoren
+      const ev = e.target.closest('[data-eng-view]');
+      if (ev) { engState.view = ev.dataset.engView; renderTuning(`[data-eng-view="${engState.view}"]`); return; }
+      const eb = e.target.closest('[data-eng-basis]');
+      if (eb) { engState.basis = eb.dataset.engBasis; renderTuning(`[data-eng-basis="${engState.basis}"]`); return; }
+      const es = e.target.closest('[data-eng-sort]');
+      if (es) {
+        const k = es.dataset.engSort;
+        if (engState.sort === k) engState.dir = engState.dir === 'asc' ? 'desc' : 'asc';
+        else { engState.sort = k; engState.dir = ['name', 'origin'].includes(k) ? 'asc' : 'desc'; }
+        refreshEng(`[data-eng-sort="${k}"]`);
+        return;
+      }
+      const eo = e.target.closest('[data-eng-open]');
+      if (eo) { engState.open = engState.open === eo.dataset.engOpen ? null : eo.dataset.engOpen; refreshEng(`[data-eng-open="${eo.dataset.engOpen}"]`); return; }
+      const ec = e.target.closest('[data-eng-car]');
+      if (ec) { openDetail(ec.dataset.engCar); return; }
+      const eg = e.target.closest('[data-eng-goto]');
+      if (eg) {
+        Object.assign(engState, { view: 'engine', open: eg.dataset.engGoto, q: '', asp: '', layout: '', cyl: '', psFrom: '', psTo: '' });
+        renderTuning(`[data-eng-open="${eg.dataset.engGoto}"]`);
+        const row = $(`[data-eng-open="${eg.dataset.engGoto}"]`, v);
+        if (row) row.scrollIntoView({ block: 'start' });
+        return;
+      }
+      if (e.target.closest('[data-eng-clear]')) { engState.carId = null; renderTuning('#engCar'); return; }
       if (e.target.closest('[data-calc-clear]')) {
         calcState.carId = null;
         renderTuning('#calcCar');
@@ -2048,6 +2477,13 @@
     // Rechner: Zahlenfelder und Auswahl ohne Neuaufbau der Eingaben
     const refreshOut = () => { const out = $('#calcOut'); if (out) out.innerHTML = calcResultHtml(); };
     const refreshCodes = () => { const out = $('#codesOut'); if (out) out.innerHTML = codesResultHtml(); };
+    const refreshMeta = () => { const out = $('#metaOut'); if (out) out.innerHTML = metaResultHtml(); };
+    const refreshEng = (focusSel) => {
+      const out = $('#engOut');
+      if (!out) return;
+      out.innerHTML = engResultHtml();
+      if (focusSel) { const el = $(focusSel, out); if (el) el.focus(); }
+    };
     let codeTimer;
     v.addEventListener('input', (e) => {
       if (['codeYFrom', 'codeYTo', 'codeQ'].includes(e.target.id)) {
@@ -2056,6 +2492,24 @@
         codeState.shown = 30;
         clearTimeout(codeTimer);
         codeTimer = setTimeout(refreshCodes, 150);
+        return;
+      }
+      if (['metaYFrom', 'metaYTo'].includes(e.target.id)) {
+        metaState[e.target.id === 'metaYFrom' ? 'yFrom' : 'yTo'] = e.target.value.trim();
+        metaState.shown = 30;
+        clearTimeout(codeTimer);
+        codeTimer = setTimeout(refreshMeta, 150);
+        return;
+      }
+      if (['engQ', 'engPsFrom', 'engPsTo'].includes(e.target.id)) {
+        engState[{ engQ: 'q', engPsFrom: 'psFrom', engPsTo: 'psTo' }[e.target.id]] = e.target.value.trim();
+        clearTimeout(codeTimer);
+        codeTimer = setTimeout(() => refreshEng(), 150);
+        return;
+      }
+      if (e.target.id === 'engCar') {
+        const id = engLabels && engLabels.get(e.target.value.trim());
+        if (id) { engState.carId = id; renderTuning('#engCar'); }
         return;
       }
       if (e.target.id === 'calcWeight') { calcState.weight = e.target.value; refreshOut(); }
@@ -2069,6 +2523,17 @@
       if (e.target.id === 'calcTire') { calcState.tire = e.target.value; refreshOut(); }
       if (e.target.id === 'codeType') { codeState.type = e.target.value; codeState.shown = 30; refreshCodes(); }
       if (e.target.id === 'codeMine') { codeState.mine = e.target.checked; codeState.shown = 30; refreshCodes(); }
+      if (e.target.id === 'metaType') { metaState.type = e.target.value; metaState.shown = 30; refreshMeta(); }
+      if (e.target.id === 'engAsp') { engState.asp = e.target.value; refreshEng(); }
+      if (e.target.id === 'engLayout') { engState.layout = e.target.value; refreshEng(); }
+      if (e.target.id === 'engCyl') { engState.cyl = e.target.value; refreshEng(); }
+      if (e.target.id === 'engSortM') { [engState.sort, engState.dir] = e.target.value.split('|'); refreshEng('#engSortM'); }
+      if (e.target.matches('[data-eng-mine]')) {
+        engState.mine = e.target.checked;
+        const out = $('#engOut');
+        const det = out && $('.eng-detail td', out);
+        if (det && engState.open && ENG_BY_ID.get(engState.open)) { det.innerHTML = engDetailHtml(ENG_BY_ID.get(engState.open)); const cb = $('[data-eng-mine]', det); if (cb) cb.focus(); }
+      }
     });
     // Pfeiltasten in Reiterleisten (Kategorien, Kurvenphasen)
     v.addEventListener('keydown', (e) => {

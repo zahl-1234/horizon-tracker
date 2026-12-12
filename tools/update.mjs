@@ -11,6 +11,7 @@ import vm from 'node:vm';
 import { loadPlaylist } from './playlist.mjs';
 import { loadSteamNews } from './news.mjs';
 import { loadTunes, TUNE_SHEET_URL } from './tunes.mjs';
+import { loadEngines, ENGINES_FORZA_URL, ENGINES_WIKI_URL } from './engines.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'daten');
@@ -19,6 +20,7 @@ const REPORT_FILE = path.join(DATA_DIR, 'abgleich.txt');
 const PLAYLIST_FILE = path.join(DATA_DIR, 'playlist.js');
 const NEWS_FILE = path.join(DATA_DIR, 'news.js');
 const TUNES_FILE = path.join(DATA_DIR, 'tunes.js');
+const ENGINES_FILE = path.join(DATA_DIR, 'motoren.js');
 
 const UA = 'HorizonTracker/1.0 (privater Sammlungs-Tracker)';
 const FORZA_PAYLOAD = 'https://forza.net/de-DE/fh6cars/_payload.json';
@@ -468,25 +470,25 @@ async function readOldData() {
 async function main() {
   console.log('Horizon Tracker – Autoliste aktualisieren\n');
 
-  process.stdout.write('1/8  forza.net lesen … ');
+  process.stdout.write('1/9  forza.net lesen … ');
   const fz = await loadForza();
   console.log(`${fz.length} Autos`);
 
-  process.stdout.write('2/8  Wiki-Liste lesen … ');
+  process.stdout.write('2/9  Wiki-Liste lesen … ');
   const wiki = await loadWikiList();
   console.log(`${wiki.length} Einträge`);
 
-  process.stdout.write('3/8  forza.net und Wiki abgleichen … ');
+  process.stdout.write('3/9  forza.net und Wiki abgleichen … ');
   const { result, unusedWiki } = matchCars(fz, wiki);
   console.log(`${result.size} von ${fz.length} zugeordnet`);
 
-  process.stdout.write('4/8  Bilder, Series und Fahrzeugdaten aus dem Wiki holen … ');
+  process.stdout.write('4/9  Bilder, Series und Fahrzeugdaten aus dem Wiki holen … ');
   const pageInfo = await loadWikiPages([...new Set([...result.values()].map((w) => w.page))]);
   const files = [...new Set([...pageInfo.values()].map((i) => i.image).filter(Boolean))];
   const imgUrls = await loadImageUrls(files);
   console.log(`${imgUrls.size} Bilder gefunden`);
 
-  process.stdout.write('5/8  Datei schreiben … ');
+  process.stdout.write('5/9  Datei schreiben … ');
   const old = await readOldData();
   const oldCars = old?.cars || [];
   const oldById = new Map(oldCars.map((c) => [c.id, c]));
@@ -556,7 +558,7 @@ async function main() {
   console.log('fertig');
 
   // Festival Playlist (alle Seasons, auch künftige). Ein Fehler hier stoppt die Autoliste nicht.
-  process.stdout.write('6/8  Festival Playlist von forza.net holen … ');
+  process.stdout.write('6/9  Festival Playlist von forza.net holen … ');
   try {
     const playlist = await loadPlaylist(getJson, cars);
     const summary = Object.values(playlist).map((p) => `S${p.n} (${Object.keys(p.seasons).length} Seasons)`).join(', ');
@@ -599,11 +601,11 @@ async function main() {
   }
   await writeFile(REPORT_FILE, lines.join('\n') + '\n', 'utf8');
 
-  process.stdout.write('7/8  News (Steam) holen … ');
+  process.stdout.write('7/9  News (Steam) holen … ');
   await updateNews(newCars);
 
   // Tune-Codes aus LogikJs öffentlicher Tabelle (mit Tunername und Link zur Quelle)
-  process.stdout.write('8/8  Tune-Codes (LogikJ-Tabelle) holen … ');
+  process.stdout.write('8/9  Tune-Codes (LogikJ-Tabelle) holen … ');
   try {
     const { tunes, tabs } = await loadTunes(getText, cars);
     const payload = { source: TUNE_SHEET_URL, tabs, tunes };
@@ -614,6 +616,20 @@ async function main() {
       await writeFile(TUNES_FILE, '// Automatisch erzeugt von tools/update.mjs – nicht von Hand bearbeiten.\nwindow.HT_TUNES = ' + JSON.stringify({ updated: new Date().toISOString(), ...payload }) + ';\n', 'utf8');
       console.log(`${tunes.length} Codes (${tunes.filter((t) => t.carId).length} der Garage zugeordnet)`);
     }
+  } catch (err) {
+    console.log('übersprungen (' + err.message + ')');
+  }
+
+  // Motor-Swaps: forza.net (welches Auto welchen Motor) + Wiki (Gewicht, Preis, Max-Leistung, Upgrades)
+  process.stdout.write('9/9  Motor-Swaps (forza.net + Wiki) holen … ');
+  try {
+    const res = await loadEngines(getJson, cars);
+    const payload = { stand: res.stand, sources: { forza: ENGINES_FORZA_URL, wiki: ENGINES_WIKI_URL }, engines: res.engines, cars: res.cars, wikiOnly: res.wikiOnly };
+    let oldEng = null;
+    if (existsSync(ENGINES_FILE)) { try { const c = { window: {} }; vm.runInNewContext(await readFile(ENGINES_FILE, 'utf8'), c); oldEng = c.window.HT_ENGINES; } catch { oldEng = null; } }
+    const same = oldEng && JSON.stringify({ stand: oldEng.stand, sources: oldEng.sources, engines: oldEng.engines, cars: oldEng.cars, wikiOnly: oldEng.wikiOnly }) === JSON.stringify(payload);
+    if (!same) await writeFile(ENGINES_FILE, '// Automatisch erzeugt von tools/update.mjs – nicht von Hand bearbeiten.\nwindow.HT_ENGINES = ' + JSON.stringify({ updated: new Date().toISOString(), ...payload }) + ';\n', 'utf8');
+    console.log(`${res.engines.length} Motoren, ${Object.keys(res.cars).length} Autos${same ? ', unverändert' : ''}${res.report.unmatchedCars.length ? ` (nicht zugeordnet: ${res.report.unmatchedCars.join(', ')})` : ''}`);
   } catch (err) {
     console.log('übersprungen (' + err.message + ')');
   }

@@ -1,0 +1,470 @@
+# Meta-Recherche – Schnappschuss für den Meta-Car-Finder
+# Von Hand gepflegt (Recherche durch Claude, 8.12.2026). Nach Änderungen:  node tools/meta.mjs
+# Schreibt daten/meta.js. Wird NICHT vom täglichen Job geholt.
+#
+# Aufbau:
+#   @quelle <id> | <Name> | <Link> | <Stand/Hinweis>
+#   ## <rennart> <klasse>      rennart: road, street, touge, dirt, cc, drift, drag   klasse: D C B A S1 S2 R oder - (keine Klasse)
+#   <stufe>|<baujahr>|<auto>|<zusatz>
+#      stufe:  M+ = Meta+, M = Meta, S = Strong (stark), T = Empfehlung (Guide)
+#      zusatz (nur fhstats, Straße): Event-Kennzeichen p/c/s/t – s = auch Street, t = auch Touge
+# Nur die oberen Stufen sind übernommen (fhstats: Meta+, Meta, Strong; fh6meta: Meta+, Meta).
+# „Offmeta“ und niedrigere Stufen sind bewusst weggelassen.
+
+@quelle fhstats | fhstats MetaCars | https://fhstats.com/metacars/horizon-racing | kuratierte Online-Racing-Liste, Stand der Seite 6.11.2026, R-Klasse mit Daten aus arpanjprs Tabelle
+
+## road R
+M+|2018|Lotus Scura Motorsport Exige WTAC|cpst
+M+|1991|Mazda #55 Mazda 787B|cpst
+M+|2008|Mazda Furai|cps
+M|1994|Mazda MX-5 Miata Forza Edition|cps
+M|2020|Lotus Evija Forza Edition|cps
+M|2020|Wuling Sunshine S Forza Edition|cps
+M|1993|Nissan #32 Skyline WTAC 'Xtreme GTR'|cst
+M|2024|Koenigsegg Gemera|c
+S|2011|Lamborghini Sesto Elemento|ps
+S|1990|Alfa Romeo SE 048SP|cst
+
+## road S2
+M+|1990|Alfa Romeo SE 048SP|cpst
+M+|2020|Lamborghini Essenza SCV12|cps
+M+|1991|Mazda #55 Mazda 787B|cpst
+M|2008|Mazda Furai|cpst
+M|2024|Koenigsegg Gemera|cps
+M|1990|Honda #19 101 Motorsport CRX WTAC|ct
+M|2011|Lamborghini Sesto Elemento|p
+M|2020|Wuling Sunshine S Forza Edition|cps
+S|2025|McLaren W1|s
+
+## road S1
+M+|2019|Ginetta G40 Junior|
+M+|2025|McLaren W1|c
+M+|2021|McLaren 620R|cpst
+M+|2020|Lamborghini Huracan STO|cs
+M+|2008|Dodge Viper SRT-10 ACR|cpst
+M+|2018|Exomotive Exocet|ct
+M+|2005|Porsche Cayman GT3 WTAC|ct
+M+|1991|Mazda #55 Mazda 787B|cpst
+M|2023|Audi R8 Coupe V10 GT RWD|
+M|2019|Chevrolet Corvette ZR1|pt
+M|2012|Lamborghini Aventador LP 700-4|s
+M|2024|Chevrolet Corvette E-Ray|st
+M|2009|Audi R8 LMS|t
+M|1987|Porsche #203 Porsche AG 961|
+M|2014|McLaren 650S Spider|s
+M|2018|Lamborghini Aventador SVJ|
+M|2016|Lamborghini Centenario|s
+M|1990|Honda #19 101 Motorsport CRX WTAC|c
+S|2024|Mercedes-AMG GT 63 4MATIC+|
+
+## road A
+M+|2019|Ginetta G40 Junior|
+M+|1991|Honda Beat|cpst
+M+|2005|Ford GT|cpst
+M+|2018|Exomotive Exocet|cst
+M+|2008|Dodge Viper SRT-10 ACR|s
+M|1984|Honda City E II|cst
+M|2024|Chevrolet Camaro ZL1|cpst
+M|2020|Chevrolet Corvette|ps
+M|1972|Honda Z GT|
+M|2004|Maserati MC12|cpst
+M|2024|Nissan GT-R NISMO|
+S|1998|Toyota Supra RZ|s
+S|2017|Nissan GT-R (R35)|
+S|2024|Nissan Z NISMO|
+S|2012|Nissan GT-R Black Edition (R35)|cps
+
+## road B
+M+|1991|Honda Beat|cpst
+M+|2001|Acura Integra Type R|cps
+M+|1984|Honda City E II|cpst
+M+|1997|Honda Civic Type R|
+M+|1990|Mitsubishi 269 Minicab|ct
+M|2019|Ginetta G40 Junior|
+M|2013|Subaru BRZ|
+S|2000|Honda Prelude Type SH|s
+S|2023|Acura Integra A-Spec|cpst
+
+## road C
+M+|1968|Ford Mustang GT 2+2 Fastback|pst
+M+|1986|Honda Civic SI|cps
+M+|1990|Mitsubishi 269 Minicab|ct
+M+|1991|Honda Beat|ps
+M|1997|Honda Civic Type R|cs
+M|2003|Toyota Celica|cps
+M|1993|Nissan 240SX|cpst
+M|2023|Acura Integra A-Spec|cps
+
+## dirt R
+M+|2018|Lotus Scura Motorsport Exige WTAC|
+M|1994|Mazda MX-5 Miata Forza Edition|
+M|1970|Porsche #3 917 LH Forza Edition|
+S|1993|Nissan #32 Skyline WTAC 'Xtreme GTR'|
+S|1990|Alfa Romeo SE 048SP|
+S|2008|Mazda Furai|
+
+## dirt S1
+M+|1998|Mercedes-Benz CLK GTR|
+M+|1968|Alfa Romeo Autodelta Tipo 33/2 Daytona|
+M+|1999|Dodge Viper GTS ACR Forza Edition|
+M+|1998|TVR Cerbera Speed 12|
+M+|1994|Mazda MX-5 Miata Forza Edition|
+M+|1983|Nissan #11 Tomica Skyline Turbo Super Silhouette|
+M|2021|BMW M4 Competition Coupe|
+M|1987|Porsche #203 Porsche AG 961|
+M|1968|Alfa Romeo 33 Stradale|
+M|2017|Ferrari J50|
+M|1984|De Tomaso Pantera GT5|
+M|2004|Maserati MC12|
+M|1993|Schuppan 962CR|
+M|1965|Alfa Romeo Giulia TZ2|
+M|1993|Jaguar XJ220S TWR|
+M|1997|Lotus Elise GT1|
+S|1986|Audi Sport Quattro S1|
+S|1982|Lancia 037 Stradale|
+S|2005|Ferrari FXX|
+S|1985|Ford RS200 Evolution|
+S|1999|Lamborghini Diablo GTR|
+S|1970|Porsche #3 917 LH|
+S|2018|Lotus Exige Cup 430|
+S|2019|Zenvo TSR-S|
+S|2008|Dodge Viper SRT-10 ACR|
+S|2011|Koenigsegg Agera|
+S|2020|Koenigsegg Jesko|
+S|2021|Mercedes-AMG GT Black Series|
+
+## dirt A
+M+|1965|Shelby Cobra Daytona Coupe|
+M+|1991|Honda Beat|
+M+|1970|Dodge Coronet Super Bee|
+M+|2019|Ginetta G40 Junior|
+M|2005|Ford GT|
+M|1991|GMC Syclone|
+M|1965|Ford Mustang GT Coupe|
+M|1968|Alfa Romeo 33 Stradale|
+M|1969|Ford Mustang Boss 302|
+M|1965|Alfa Romeo Giulia TZ2|
+M|1977|Holden Torana A9X|
+M|2006|Dodge Ram SRT-10|
+M|2021|BMW M4 Competition Coupe|
+M|1988|Lamborghini Countach LP5000 QV|
+M|1984|Honda City E II|
+M|2016|Cadillac ATS-V|
+S|1967|Ferrari #24 Spa 330 P4|
+S|1968|Dodge Dart HEMI Super Stock|
+S|2008|Dodge Viper SRT-10 ACR|
+S|1967|Ferrari 275 GTB4 Spider|
+S|2024|Ford Mustang GT|
+S|1972|Mazda Cosmo 110S Series II|
+S|2016|Jeep Trailcat|
+S|2012|Lamborghini Gallardo LP570-4 Spyder Performante|
+S|2004|Subaru Impreza WRX STI|
+S|1932|Ford De Luxe Five-Window Coupe|
+S|1992|Honda NSX-R|
+S|1972|Honda Z GT|
+S|1955|Mercedes-Benz 300 SLR|
+
+## dirt B
+M+|1991|Honda Beat|
+M+|1968|Ford Mustang GT Fastback|
+M+|1969|Dodge Charger R/T|
+M+|1970|Chevrolet Chevelle Super Sport 454|
+M|1984|Honda City E II|
+M|1974|Honda Civic RS|
+M|1986|Honda Civic SI|
+M|1972|Honda Z GT|
+M|1970|Citroën 2CV|
+M|1972|Chevrolet K-10 Custom|
+S|1994|Toyota Celica GT-Four ST185|
+S|2020|Ford Super Duty F-450 DRW Platinum|
+S|1984|Honda Civic CRX Mugen|
+S|1979|Toyota FJ40|
+S|1989|Volkswagen Rallye Golf|
+S|1995|Toyota MR2 GT|
+S|1965|Alfa Romeo Giulia Sprint GTA Stradale|
+S|1992|Toyota Celica GT-Four RC ST185|
+S|1965|Mini Cooper S|
+S|1974|Toyota Corolla SR5|
+S|1973|BMW 2002 Turbo|
+S|1997|Honda Civic Type R|
+S|1969|Datsun 2000 Roadster|
+S|2005|Subaru Impreza WRX STI|
+S|2020|Chevrolet Silverado LT Trail Boss|
+S|1989|Nissan PAO|
+S|1982|Volkswagen Pickup LX|
+
+## dirt C
+M+|1986|Honda Civic SI|
+M+|1972|Reliant Supervan III|
+M|2020|Ford Super Duty F-450 DRW Platinum|
+M|1993|Renault Clio Williams|
+M|1970|GMC Jimmy|
+S|1993|Nissan 240SX|
+S|1980|Abarth Fiat 131|
+S|1972|Nissan Patrol|
+S|1991|Honda Beat|
+S|2012|Jeep Wrangler Rubicon|
+
+## cc R
+M+|1994|Mazda MX-5 Miata Forza Edition|
+M+|2018|Lotus Scura Motorsport Exige WTAC|
+M|1970|Porsche #3 917 LH Forza Edition|
+S|2008|Mazda Furai|
+S|2019|Toyota Tacoma TRD Pro Forza Edition|
+S|1993|Nissan #32 Skyline WTAC 'Xtreme GTR'|
+S|2015|Ultima Evolution Coupe 1020|
+S|1990|Alfa Romeo SE 048SP|
+
+## cc S1
+M+|1999|Dodge Viper GTS ACR Forza Edition|
+M|2022|Subaru BRZ Forza Edition|
+M|2016|Jeep Trailcat|
+M|1968|Dodge Dart HEMI Super Stock|
+M|1968|Alfa Romeo 33 Stradale|
+M|1965|Alfa Romeo Giulia TZ2|
+M|2020|Ford Super Duty F-450 Forza Edition|
+S|1985|Ford RS200 Evolution|
+
+## cc A
+M+|2018|Mercedes-Benz X-Class|
+M+|2020|Ford Super Duty F-450 DRW Platinum Forza Edition|
+M+|2021|Rivian R1T|
+M+|1969|Chevrolet Nova Super Sport 396|
+M+|2019|Toyota Tacoma TRD Pro|
+M+|1971|Plymouth Cuda 426 HEMI|
+M+|2020|Chevrolet Silverado LT Trail Boss|
+M+|1995|Mitsubishi Montero Exceed 2800 TD|
+M+|1955|Chevrolet 150 Utility Sedan|
+M|2015|Land Rover Range Rover Sport SVR|
+M|2025|Toyota Land Cruiser|
+M|2012|Jeep Wrangler Rubicon|
+M|1972|Chevrolet K-10 Custom|
+M|2022|Ford F-150 Lightning|
+M|2006|Dodge Ram SRT-10|
+M|1985|Nissan Safari Turbo|
+M|1997|Mitsubishi Montero Evolution|
+S||Toyota AT37|
+S|2018|Porsche Cayenne Turbo|
+S|2021|Dodge Durango SRT Hellcat|
+S|2023|Ford F-150 Raptor R|
+S|2013|Mercedes-Benz G 65 AMG|
+S|2021|Aston Martin DBX|
+S|1979|Toyota FJ40|
+S|2022|BMW iX xDrive50|
+
+## cc B
+M+|2020|Chevrolet Silverado LT Trail Boss|
+M+|2020|Ford Super Duty F-450 DRW Platinum|
+M+|1972|Chevrolet K-10 Custom|
+M+|2018|Mercedes-Benz X-Class|
+M+|2022|Ford F-150 Lightning|
+M|1968|Ford Mustang GT 2+2 Fastback|
+M|2013|Mercedes-Benz G 65 AMG|
+M|1995|Mitsubishi Montero Exceed 2800 TD|
+M|2025|Toyota Land Cruiser|
+M|2015|Land Rover Range Rover Sport SVR|
+M|1955|Chevrolet 150 Utility Sedan|
+M|2023|Ford F-150 Raptor R|
+M|2012|Jeep Wrangler Rubicon|
+S|2020|Jeep JT|
+S|2019|Toyota Tacoma TRD Pro|
+S|1962|Lincoln Continental|
+S|2024|RAM 1500 TRX|
+S|2021|Rivian R1T|
+
+
+@quelle fh6meta | fh6meta (Noa Miyako) | https://fh6meta.com/meta-cars | Auswertung der Noa-Miyako-QQ-Docs, gesammelt 9.12.2026 KST – nur Meta+ und Meta übernommen
+
+## road R
+M+|2018|Lotus Scura Motorsport Exige WTAC|
+M+|1994|Mazda MX-5 Miata Forza Edition|
+M+|1991|Mazda #55 Mazda 787B|
+M|2020|Lotus Evija Forza Edition|
+M|2020|Wuling Sunshine S Forza Edition|
+M|1993|Nissan #32 Skyline WTAC 'Xtreme GTR'|
+
+## road S2
+M+|1971|Datsun #46 V-Sport 1600 WTAC|
+M+|2008|Mazda Furai|
+M+|1991|Mazda #55 Mazda 787B|
+M+|1994|Mazda MX-5 Miata Forza Edition|
+M|1990|Alfa Romeo SE 048SP|
+M|1990|Honda #19 101 Motorsport CRX WTAC|
+M|2020|Wuling Sunshine S Forza Edition|
+
+## road S1
+M+|1991|Mazda #55 Mazda 787B|
+M+|1985|Toyota Sprinter Trueno GT Apex Forza Edition|
+M|1971|Datsun #46 V-Sport 1600 WTAC|
+M|2008|Dodge Viper SRT-10 ACR|
+M|2021|McLaren 620R|
+M|2025|McLaren W1|
+M|1983|Nissan #11 Tomica Skyline Turbo Super Silhouette|
+M|1989|Nissan S-Cargo Forza Edition|
+M|1990|Honda #19 101 Motorsport CRX WTAC|
+M|2004|Maserati MC12|
+M|2018|Exomotive Exocet Sport V8 XP-5|
+
+## road A
+M+|1985|Toyota Sprinter Trueno GT Apex Forza Edition|
+M+|2024|Chevrolet Camaro ZL1|
+M+|2005|Ford GT|
+M+|2005|Honda NSX-R GT|
+M+|1991|Honda Beat|
+M+|2004|Maserati MC12|
+M|1965|Alfa Romeo Giulia TZ2|
+M|2018|Exomotive Exocet Sport V8 XP-5|
+M|1992|Honda NSX-R|
+M|1965|Shelby Cobra Daytona Coupe|
+M|1974|Toyota Celica GT|
+M|1990|Mitsubishi #269 Attacking the Clock Racing Minicab Time Attack|
+M|2012|Nissan GT-R Black Edition (R35)|
+
+## road B
+M+|1962|Peel P50|
+M+|1989|Nissan Silvia K's|
+M|1991|Honda Beat|
+M|2001|Acura Integra Type R|
+M|2023|Acura Integra A-Spec|
+M|1932|Ford De Luxe Five-Window Coupe|
+M|1984|Honda City E II|
+M|1990|Mitsubishi #269 Attacking the Clock Racing Minicab Time Attack|
+
+## road C
+M+|1962|Peel P50|
+M+|1972|Reliant Supervan III|
+M|1965|Austin-Healey 3000 MkIII|
+M|2023|Acura Integra A-Spec|
+M|1973|BMW 2002 Turbo|
+M|1970|Chevrolet Chevelle Super Sport 454|
+M|1968|Ford Mustang GT 2+2 Fastback|
+M|1977|Holden Torana A9X|
+M|1987|Pontiac Firebird Trans Am GTA|
+M|1977|Pontiac Firebird Trans Am|
+M|2021|SIERRA Cars 700R|
+
+## dirt S1
+M+|1968|Alfa Romeo Autodelta Tipo 33/2 Daytona|
+M+|1999|Dodge Viper GTS ACR Forza Edition|
+M+|1983|Nissan #11 Tomica Skyline Turbo Super Silhouette|
+M|1998|Mercedes-Benz AMG CLK GTR|
+M|2024|Mercedes-AMG GT 63 4MATIC+|
+M|1994|Mazda MX-5 Miata Forza Edition|
+M|1998|TVR Cerbera Speed 12|
+M|1993|Schuppan 962CR|
+M|1986|Audi #2 Audi Sport quattro S1|
+
+## dirt A
+M+|1965|Shelby Cobra Daytona Coupe|
+M|1965|Alfa Romeo Giulia TZ2|
+M|1969|Chevrolet Nova Super Sport 396|
+M|1970|Chevrolet Corvette ZR-1|
+M|1970|Dodge Coronet Super Bee|
+M|1969|Ford Mustang Boss 302|
+M|2005|Ford GT|
+M|1967|Ferrari #24 Ferrari Spa 330 P4|
+M|1991|Honda Beat|
+
+## dirt B
+M+|1991|Honda Beat|
+M+|1968|Ford Mustang GT 2+2 Fastback|
+M|2001|Acura Integra Type R|
+M|2023|Acura Integra A-Spec|
+M|1969|Dodge Charger R/T|
+M|2020|Ford Super Duty F-450 DRW Platinum|
+M|1987|FIAT Panda|
+M|1972|Honda Z GT|
+M|1986|Honda Civic Si|
+M|1970|Citroën 2CV|
+
+## dirt C
+M+|1986|Honda Civic Si|
+M+|1972|Reliant Supervan III|
+M|2003|Toyota Celica Sport Specialty II|
+M|2020|Ford Super Duty F-450 DRW Platinum|
+
+## cc S1
+M+|1999|Dodge Viper GTS ACR Forza Edition|
+M+|1968|Alfa Romeo Autodelta Tipo 33/2 Daytona|
+M|1968|Dodge Dart HEMI Super Stock|
+
+## cc A
+M+|2018|Mercedes-Benz X-Class|
+M+|2005|Ford GT|
+M+|2020|Ford Super Duty F-450 DRW Platinum Forza Edition|
+M+|1965|Shelby Cobra Daytona Coupe|
+M|2021|Rivian R1T|
+M|2019|Toyota Tacoma TRD Pro|
+M|2020|Chevrolet Silverado LT Trail Boss|
+M|1969|Dodge Charger Daytona HEMI|
+M|1968|Holden Monaro GTS 327|
+
+## cc B
+M+|2018|Mercedes-Benz X-Class|
+M+|2020|Chevrolet Silverado LT Trail Boss|
+M+|1972|Chevrolet K-10 Custom|
+M+|2020|Ford Super Duty F-450 DRW Platinum|
+M|2019|Toyota Tacoma TRD Pro|
+M|2025|Toyota Land Cruiser|
+M|1968|Ford Mustang GT 2+2 Fastback|
+M|2022|Ford F-150 Lightning|
+
+
+@quelle pcgamer | PC Gamer | https://www.pcgamer.com/games/racing/forza-horizon-6-best-cars/ | Guide „best cars for each race type“, Stand 26.6.2026 – ohne Klassenangabe
+
+## road -
+T|2025|Toyota GR GT Prototype|
+T|2018|Ferrari FXX-K Evo|
+T|2023|Aston Martin Valkyrie|
+T|2013|McLaren P1|
+
+## street -
+T|2013|McLaren P1|
+T|2024|Nissan GT-R NISMO|
+T|2023|Porsche 911 GT3 RS|
+T|1990|Nissan #12 Skyline GT-R JTC|
+
+## dirt -
+T|2022|Subaru BRZ Forza Edition|
+T|2004|Subaru Impreza WRX STI|
+T|2004|Mitsubishi Lancer Evolution VIII MR|
+T|2001|Ford #4 Ford Focus RS|
+
+## cc -
+T|2022|Subaru BRZ Forza Edition|
+T|2023|Ford F-150 Raptor R|
+T|2025|Toyota Land Cruiser|
+
+## drift -
+T|2020|Formula Drift #151 Toyota GR Supra|
+T|2002|Nissan Silvia Spec-R|
+T|2022|Mazda MX-5 Miata RF|
+
+## drag -
+T|1985|Toyota Sprinter Trueno GT Apex Forza Edition|
+T|1994|Mazda MX-5 Miata Forza Edition|
+T|2020|Wuling Sunshine S Forza Edition|
+T|2012|Nissan GT-R Black Edition (R35) Forza Edition|
+
+
+@quelle redbull | Red Bull Gaming | https://www.redbull.com/int-en/forza-horizon-6-best-cars | Guide „10 best cars“, Stand 30.6.2026 – ohne Klassenangabe
+
+## road -
+T|2008|Mazda Furai|
+T|2018|Ferrari FXX-K Evo|
+
+## street -
+T|2008|Mazda Furai|
+
+## dirt -
+T|1970|Porsche #3 917 LH Forza Edition|
+T|2004|Mitsubishi Lancer Evolution VIII MR|
+
+## cc -
+T|2022|Subaru BRZ Forza Edition|
+
+## drift -
+T|2020|Formula Drift #151 Toyota GR Supra|
+
+## drag -
+T|2012|Nissan GT-R Black Edition (R35) Forza Edition|
