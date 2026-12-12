@@ -2161,7 +2161,11 @@
   const ENG_COLS = [
     ['name', 'Motor'], ['origin', 'Herkunftsauto'], ['hp', 'hp'], ['nm', 'Nm'], ['kg', 'Gewicht'], ['price', 'Preis'], ['maxHp', 'Max-hp'], ['maxNm', 'Max-Nm'],
   ];
-  const engState = { view: 'engine', q: '', asp: '', layout: '', cyl: '', hpFrom: '', hpTo: '', basis: 'stock', sort: 'hp', dir: 'desc', open: null, mine: false, carId: null };
+  const engState = { view: 'engine', q: '', asp: '', layout: '', cyl: '', hpFrom: '', hpTo: '', basis: 'stock', sort: 'maxHp', dir: 'desc', open: null, mine: false, carId: null };
+  // Sortierung der Motortabelle bleibt gespeichert; Standard: Max-hp, stärkster zuerst
+  if (ENG_COLS.some(([k]) => k === store.ui.engSort)) engState.sort = store.ui.engSort;
+  if (['asc', 'desc'].includes(store.ui.engDir)) engState.dir = store.ui.engDir;
+  const engSaveSort = () => { store.ui.engSort = engState.sort; store.ui.engDir = engState.dir; save(); };
   let engLabels = null; // Auto-Name → ID fürs Suchfeld
 
   const engAspText = (e) => (e.asp === 'E' ? 'Elektro' : (ASP_NAME[e.asp] || e.asp) + (e.hybrid ? ' + Hybrid' : ''));
@@ -2466,6 +2470,7 @@
         const k = es.dataset.engSort;
         if (engState.sort === k) engState.dir = engState.dir === 'asc' ? 'desc' : 'asc';
         else { engState.sort = k; engState.dir = ['name', 'origin'].includes(k) ? 'asc' : 'desc'; }
+        engSaveSort();
         refreshEng(`[data-eng-sort="${k}"]`);
         return;
       }
@@ -2542,7 +2547,7 @@
       if (e.target.id === 'engAsp') { engState.asp = e.target.value; refreshEng(); }
       if (e.target.id === 'engLayout') { engState.layout = e.target.value; refreshEng(); }
       if (e.target.id === 'engCyl') { engState.cyl = e.target.value; refreshEng(); }
-      if (e.target.id === 'engSortM') { [engState.sort, engState.dir] = e.target.value.split('|'); refreshEng('#engSortM'); }
+      if (e.target.id === 'engSortM') { [engState.sort, engState.dir] = e.target.value.split('|'); engSaveSort(); refreshEng('#engSortM'); }
       if (e.target.matches('[data-eng-mine]')) {
         engState.mine = e.target.checked;
         const out = $('#engOut');
