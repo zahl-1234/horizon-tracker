@@ -2212,6 +2212,14 @@
     });
   }
 
+  // Herkunftsauto: Auto aus der Liste (Klick öffnet das Detailfenster), sonst nur der Wiki-Text
+  function engOriginHtml(e) {
+    const o = e.origin;
+    const oc = o && o.carId ? BY_ID.get(o.carId) : null;
+    if (oc) return `<button type="button" class="eng-car-link" data-eng-car="${esc(oc.id)}">${esc(carTitle(oc))}</button>${oc.year ? ` <span class="eng-year">${esc(oc.year)}</span>` : ''}`;
+    return o ? esc(o.text) : '<span class="eng-na">–</span>';
+  }
+
   function engCarItem(carId, stock) {
     const c = BY_ID.get(carId);
     if (!c) return '';
@@ -2266,11 +2274,9 @@
     }).join('');
     const rows = list.map((e) => {
       const open = engState.open === e.id;
-      const o = e.origin;
-      const oc = o && o.carId ? BY_ID.get(o.carId) : null;
       return `<tr class="eng-row${open ? ' open' : ''}">
           <th scope="row" class="c-name" data-l=""><button type="button" class="eng-toggle" data-eng-open="${esc(e.id)}" aria-expanded="${open}"><span class="eng-chev">${open ? '▾' : '▸'}</span><span class="eng-name">${esc(e.name)}</span></button><span class="eng-asp">${esc(engAspText(e))}</span></th>
-          <td class="c-origin" data-l="Herkunft">${oc ? `<button type="button" class="eng-car-link" data-eng-car="${esc(oc.id)}">${esc(carTitle(oc))}</button>` : o ? esc(o.text) : '<span class="eng-na">–</span>'}</td>
+          <td class="c-origin" data-l="Herkunft">${engOriginHtml(e)}</td>
           <td class="c-hp num" data-l="hp">${engNum(e.hp)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
           <td class="c-nm num" data-l="Nm">${engNum(e.nm)}</td>
           <td class="c-kg num" data-l="Gewicht">${engNum(e.kg, 'kg')}</td>
@@ -2302,13 +2308,14 @@
     const wikiOnly = (CAR_WIKI_ONLY.get(c.id) || []).map((id) => ENG_BY_ID.get(id)).filter(Boolean);
     const row = (e) => `<tr>
         <th scope="row" data-l=""><button type="button" class="eng-car-link" data-eng-goto="${esc(e.id)}" title="Details zu diesem Motor">${esc(e.name)}</button><span class="eng-asp">${esc(engAspText(e))}</span></th>
+        <td class="c-origin" data-l="Herkunft">${engOriginHtml(e)}</td>
         <td class="num" data-l="hp">${engNum(e.hp)} ${engDelta(e.hp, base.hp)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
         <td class="num" data-l="Nm">${engNum(e.nm)} ${engDelta(e.nm, base.nm)}</td>
         <td class="num" data-l="Gewicht">${engNum(e.kg, 'kg')} ${engDelta(e.kg, base.kg, 'kg', true)}</td>
         <td class="num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
         <td class="num" data-l="Max-hp">${engNum(e.maxHp)}</td>
       </tr>`;
-    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">hp (± Serie)</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col">Max-hp</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
+    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">Herkunftsauto</th><th scope="col">hp (± Serie)</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col">Max-hp</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
     return `
       <div class="eng-car-head">
         <button type="button" class="code-thumb media" data-eng-car="${esc(c.id)}" aria-label="Details: ${esc(carTitle(c))}">${imgHtml(c)}</button>

@@ -582,8 +582,9 @@ a { color: inherit; }
 .eng-chev { color: var(--muted); width: 10px; }
 .eng-asp { display: block; color: var(--dim); font-size: 12px; margin: 1px 0 0 16px; }
 .eng-cmp .eng-asp { margin-left: 0; }
-.eng-cmp tbody th[scope="row"] { width: 34%; }
-.eng-cmp thead th:not(:first-child) { text-align: right; }
+.eng-cmp tbody th[scope="row"] { width: 20%; }
+.eng-cmp tbody td.c-origin { width: 24%; }
+.eng-cmp thead th:nth-child(n+3) { text-align: right; }
 .eng-car-link { all: unset; cursor: pointer; color: var(--text); border-bottom: 1px dotted var(--line-2); }
 .eng-car-link:hover { color: var(--accent); border-bottom-color: var(--accent-line); }
 .eng-car-link:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
@@ -823,6 +824,7 @@ a { color: inherit; }
   .eng-table tbody th, .eng-table tbody td { border: 0; padding: 2px 0; background: none !important; }
   .eng-table tbody th[scope="row"] { grid-column: 1 / -1; margin-bottom: 4px; }
   .eng-table tbody td.c-origin { grid-column: 1 / -1; }
+  .eng-cmp tbody th[scope="row"], .eng-cmp tbody td.c-origin { width: auto; }
   .eng-table tbody td.num { text-align: left; white-space: normal; }
   .eng-table td[data-l]::before { content: attr(data-l); display: block; color: var(--dim); font-size: 11px; font-weight: 500; }
   .eng-detail > td { display: block; padding: 4px 12px 12px !important; }
