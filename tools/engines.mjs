@@ -1,4 +1,4 @@
-// Motor-Swaps: offizielle Tabelle von forza.net (welches Auto welchen Motor bekommen kann, PS/Nm, Bauart,
+// Motor-Swaps: offizielle Tabelle von forza.net (welches Auto welchen Motor bekommen kann, hp/Nm, Bauart,
 // mögliche Lader-Umbauten) + Forza-Wiki (Gewicht, Preis, Max-Leistung, Upgrades, Herkunftsauto, Series).
 // forza.net gilt; weicht das Wiki ab, wird das vermerkt.
 
@@ -10,7 +10,6 @@ const FORZA_PAYLOAD = 'https://forza.net/de-DE/fh6engines/_payload.json';
 const WIKI_API = 'https://forza.fandom.com/api.php';
 const WIKI_PAGE = 'Forza Horizon 6/Engine Swap';
 
-const HP_PS = 1.01387;
 const LBFT_NM = 1.35582;
 const LB_KG = 0.45359237;
 
@@ -41,7 +40,7 @@ function parseForzaTable(text) {
   for (const line of lines.slice(hi + 2)) {
     if (!line.includes('|')) continue;
     const c = line.split('|').map((s) => s.trim());
-    // Spalten ab dem Motornamen suchen: Name, Hubraum, Bauart, Zylinder, Aufladung, PS, Drehmoment, Umbauten.
+    // Spalten ab dem Motornamen suchen: Name, Hubraum, Bauart, Zylinder, Aufladung, hp, Drehmoment, Umbauten.
     // So stören doppelte/fehlende „Opt“-Zellen und „|“ in der letzten Spalte nicht.
     let k = -1;
     for (let i = 3; i <= 5 && i + 6 < c.length; i++) {
@@ -225,7 +224,7 @@ export async function loadEngines(getJson, cars) {
     return scored[0] && scored[0][1] >= 0.6 && (!scored[1] || scored[1][1] < scored[0][1]) ? scored[0][0] : null;
   };
 
-  // Motorvarianten von forza.net: gleicher Name + (fast) gleiche PS/Drehmoment = ein Motor
+  // Motorvarianten von forza.net: gleicher Name + (fast) gleiche hp/Drehmoment = ein Motor
   // (die Tabelle schwankt teils um 1 hp bzw. 1–2 lb-ft beim selben Motor)
   const variants = [];
   const rowVariant = new Map();
@@ -264,12 +263,12 @@ export async function loadEngines(getJson, cars) {
     v.id = id;
     const asp = top(v.asp);
     const diff = w && ((w.hp != null && Math.abs(w.hp - v.hp) > 2) || (w.lbft != null && Math.abs(w.lbft - v.tq) > 2))
-      ? { ps: w.hp != null ? Math.round(w.hp * HP_PS) : null, nm: w.lbft != null ? Math.round(w.lbft * LBFT_NM) : null }
+      ? { hp: w.hp != null ? Math.round(w.hp) : null, nm: w.lbft != null ? Math.round(w.lbft * LBFT_NM) : null }
       : null;
     engines.push({
       id,
       name: v.name,
-      ps: Math.round(v.hp * HP_PS),
+      hp: Math.round(v.hp), // Leistung in hp wie bei forza.net und im Spiel
       nm: Math.round(v.tq * LBFT_NM),
       disp: top(v.disp),
       layout: top(v.layout),
@@ -282,7 +281,7 @@ export async function loadEngines(getJson, cars) {
       kg: w && w.lb ? Math.round(w.lb * LB_KG) : null,
       price: w ? w.price : null,
       series: w ? w.series : null,
-      maxPs: w && w.maxHp ? Math.round(w.maxHp * HP_PS) : null,
+      maxHp: w && w.maxHp ? Math.round(w.maxHp) : null,
       maxNm: w && w.maxLbft ? Math.round(w.maxLbft * LBFT_NM) : null,
       upgrades: w ? w.upgrades : null,
       diff,
@@ -324,7 +323,7 @@ export async function loadEngines(getJson, cars) {
     wikiOnly.push([carId, engId]);
   }
 
-  engines.sort((a, b) => a.ps - b.ps || a.name.localeCompare(b.name));
+  engines.sort((a, b) => a.hp - b.hp || a.name.localeCompare(b.name));
   return {
     stand: fz.stand,
     engines,
@@ -334,10 +333,10 @@ export async function loadEngines(getJson, cars) {
       forzaRows: fz.rows.length,
       badRows: fz.bad,
       unmatchedCars: [...unmatchedCars],
-      noWiki: engines.filter((e) => !e.wiki).map((e) => `${e.name} (${e.ps} PS)`),
+      noWiki: engines.filter((e) => !e.wiki).map((e) => `${e.name} (${e.hp} hp)`),
       wikiUnused: wiki.list.filter((w) => !wikiUsed.has(w)).map((w) => `${w.page} (${w.hp} hp)`),
       noOrigin: engines.filter((e) => e.origin && !e.origin.carId).map((e) => `${e.name}: ${e.origin.text}`),
-      diffs: engines.filter((e) => e.diff).map((e) => `${e.name}: forza ${e.ps} PS/${e.nm} Nm, Wiki ${e.diff.ps} PS/${e.diff.nm} Nm`),
+      diffs: engines.filter((e) => e.diff).map((e) => `${e.name}: forza ${e.hp} hp/${e.nm} Nm, Wiki ${e.diff.hp} hp/${e.diff.nm} Nm`),
     },
   };
 }

@@ -570,8 +570,8 @@ a { color: inherit; }
 .eng-table thead th button:hover, .eng-table thead th[aria-sort="ascending"] button, .eng-table thead th[aria-sort="descending"] button { color: var(--text); }
 .eng-table thead th button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .eng-cmp thead th { padding: 9px 10px; color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; }
-.eng-table thead th.num, .eng-table thead th.c-ps, .eng-table thead th.c-nm, .eng-table thead th.c-kg, .eng-table thead th.c-price, .eng-table thead th.c-maxPs, .eng-table thead th.c-maxNm { text-align: right; }
-.eng-table thead th.c-ps button, .eng-table thead th.c-nm button, .eng-table thead th.c-kg button, .eng-table thead th.c-price button, .eng-table thead th.c-maxPs button, .eng-table thead th.c-maxNm button { justify-content: flex-end; }
+.eng-table thead th.num, .eng-table thead th.c-hp, .eng-table thead th.c-nm, .eng-table thead th.c-kg, .eng-table thead th.c-price, .eng-table thead th.c-maxHp, .eng-table thead th.c-maxNm { text-align: right; }
+.eng-table thead th.c-hp button, .eng-table thead th.c-nm button, .eng-table thead th.c-kg button, .eng-table thead th.c-price button, .eng-table thead th.c-maxHp button, .eng-table thead th.c-maxNm button { justify-content: flex-end; }
 .eng-arrow { font-size: 9px; min-width: 9px; }
 .eng-table tbody th, .eng-table tbody td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
 .eng-table tbody td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

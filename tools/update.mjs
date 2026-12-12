@@ -307,7 +307,7 @@ function parseInfobox(content) {
     front: front > 0 && front < 100 ? front : null,
     drive: LAYOUT_DRIVE[layout[1]] || null,
     specs: {
-      ps: hp > 0 ? Math.round(hp * 1.01387) : null,
+      hp: hp > 0 ? Math.round(hp) : null, // Leistung bleibt in hp (wie im Spiel), ohne Umrechnung
       nm: lbft > 0 ? Math.round(lbft * 1.35582) : null,
       engine: b.engine || null,
       disp: disp > 0 ? disp : null,

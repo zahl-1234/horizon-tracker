@@ -171,10 +171,10 @@
   const fmtN = (n, d = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
   const DRIVE_NAME = { fwd: 'Frontantrieb', rwd: 'Heckantrieb', awd: 'Allrad' };
   const SPEC_ROWS = [
-    { l: 'Leistung', v: (c) => c.specs?.ps, f: (n) => fmtN(n) + ' PS', best: 'max' },
+    { l: 'Leistung', v: (c) => c.specs?.hp, f: (n) => fmtN(n) + ' hp', best: 'max' },
     { l: 'Dreh\u00ADmoment', v: (c) => c.specs?.nm, f: (n) => fmtN(n) + ' Nm', best: 'max' },
     // auf die angezeigte Stelle gerundet, damit gleich aussehende Werte auch gleich gewertet werden
-    { l: 'Leistungs\u00ADgewicht', v: (c) => (c.weight && c.specs?.ps ? Math.round((c.weight / c.specs.ps) * 10) / 10 : null), f: (n) => fmtN(n, 1) + ' kg/PS', best: 'min' },
+    { l: 'Leistungs\u00ADgewicht', v: (c) => (c.weight && c.specs?.hp ? Math.round((c.weight / c.specs.hp) * 10) / 10 : null), f: (n) => fmtN(n, 1) + ' kg/hp', best: 'min' },
     { l: 'Motor', t: (c) => [c.specs?.engine, c.specs?.disp ? fmtN(c.specs.disp, 1) + ' l' : null, c.specs?.asp].filter(Boolean).join(' · ') },
     { l: 'Gewicht', v: (c) => c.weight, f: (n) => fmtN(n) + ' kg', best: 'min' },
     { l: 'Gewichts\u00ADverteilung', v: (c) => c.front, f: (n) => fmtN(n) + ' % vorne' },
@@ -2159,9 +2159,9 @@
   const ASP_FILTER = [['NA', 'Sauger'], ['ST', 'Turbo'], ['TT', 'Biturbo'], ['QT', 'Vierfach-Turbo'], ['SC', 'Kompressor'], ['E', 'Elektro'], ['H', 'Hybrid']];
   const LAYOUT_NAME = { Inline: 'Reihe', V: 'V', Flat: 'Boxer', W: 'W', Rotary: 'Wankel', E: 'Elektro' };
   const ENG_COLS = [
-    ['name', 'Motor'], ['origin', 'Herkunftsauto'], ['ps', 'PS'], ['nm', 'Nm'], ['kg', 'Gewicht'], ['price', 'Preis'], ['maxPs', 'Max-PS'], ['maxNm', 'Max-Nm'],
+    ['name', 'Motor'], ['origin', 'Herkunftsauto'], ['hp', 'hp'], ['nm', 'Nm'], ['kg', 'Gewicht'], ['price', 'Preis'], ['maxHp', 'Max-hp'], ['maxNm', 'Max-Nm'],
   ];
-  const engState = { view: 'engine', q: '', asp: '', layout: '', cyl: '', psFrom: '', psTo: '', basis: 'stock', sort: 'ps', dir: 'desc', open: null, mine: false, carId: null };
+  const engState = { view: 'engine', q: '', asp: '', layout: '', cyl: '', hpFrom: '', hpTo: '', basis: 'stock', sort: 'hp', dir: 'desc', open: null, mine: false, carId: null };
   let engLabels = null; // Auto-Name → ID fürs Suchfeld
 
   const engAspText = (e) => (e.asp === 'E' ? 'Elektro' : (ASP_NAME[e.asp] || e.asp) + (e.hybrid ? ' + Hybrid' : ''));
@@ -2178,12 +2178,12 @@
     const d = ENG && ENG.stand ? new Date(ENG.stand + ' UTC') : null;
     return d && !isNaN(d) ? d.toLocaleDateString('de-DE') : ENG && ENG.stand ? ENG.stand : 'unbekannt';
   };
-  const engDiffNote = (e) => (e.diff ? `Wiki nennt ${fmtN(e.diff.ps)} PS / ${fmtN(e.diff.nm)} Nm – hier gilt forza.net` : '');
+  const engDiffNote = (e) => (e.diff ? `Wiki nennt ${fmtN(e.diff.hp)} hp / ${fmtN(e.diff.nm)} Nm – hier gilt forza.net` : '');
 
   function engFiltered() {
     const q = fold(engState.q).trim();
-    const from = engState.psFrom === '' ? null : Number(engState.psFrom);
-    const to = engState.psTo === '' ? null : Number(engState.psTo);
+    const from = engState.hpFrom === '' ? null : Number(engState.hpFrom);
+    const to = engState.hpTo === '' ? null : Number(engState.hpTo);
     const list = ENG.engines.filter((e) => {
       if (q && !fold(`${e.name} ${e.origin ? e.origin.text : ''} ${e.origin && e.origin.carId && BY_ID.has(e.origin.carId) ? carTitle(BY_ID.get(e.origin.carId)) : ''}`).includes(q)) return false;
       if (engState.asp) {
@@ -2192,10 +2192,10 @@
       }
       if (engState.layout && e.layout !== engState.layout) return false;
       if (engState.cyl && String(e.cyl) !== engState.cyl) return false;
-      const ps = engState.basis === 'max' ? e.maxPs : e.ps;
-      if ((from != null || to != null) && ps == null) return false;
-      if (from != null && ps < from) return false;
-      if (to != null && ps > to) return false;
+      const hp = engState.basis === 'max' ? e.maxHp : e.hp;
+      if ((from != null || to != null) && hp == null) return false;
+      if (from != null && hp < from) return false;
+      if (to != null && hp > to) return false;
       return true;
     });
     const k = engState.sort;
@@ -2204,11 +2204,11 @@
     const dir = engState.dir === 'asc' ? 1 : -1;
     return list.sort((a, b) => {
       const x = val(a), y = val(b);
-      if (x == null && y == null) return a.ps - b.ps;
+      if (x == null && y == null) return a.hp - b.hp;
       if (x == null) return 1; // fehlende Werte immer ans Ende
       if (y == null) return -1;
       const r = typeof x === 'string' ? x.localeCompare(y, 'de', { numeric: true }) : x - y;
-      return r * dir || (b.ps - a.ps);
+      return r * dir || (b.hp - a.hp);
     });
   }
 
@@ -2271,11 +2271,11 @@
       return `<tr class="eng-row${open ? ' open' : ''}">
           <th scope="row" class="c-name" data-l=""><button type="button" class="eng-toggle" data-eng-open="${esc(e.id)}" aria-expanded="${open}"><span class="eng-chev">${open ? '▾' : '▸'}</span><span class="eng-name">${esc(e.name)}</span></button><span class="eng-asp">${esc(engAspText(e))}</span></th>
           <td class="c-origin" data-l="Herkunft">${oc ? `<button type="button" class="eng-car-link" data-eng-car="${esc(oc.id)}">${esc(carTitle(oc))}</button>` : o ? esc(o.text) : '<span class="eng-na">–</span>'}</td>
-          <td class="c-ps num" data-l="PS">${engNum(e.ps)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
+          <td class="c-hp num" data-l="hp">${engNum(e.hp)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
           <td class="c-nm num" data-l="Nm">${engNum(e.nm)}</td>
           <td class="c-kg num" data-l="Gewicht">${engNum(e.kg, 'kg')}</td>
           <td class="c-price num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
-          <td class="c-maxPs num" data-l="Max-PS">${engNum(e.maxPs)}</td>
+          <td class="c-maxHp num" data-l="Max-hp">${engNum(e.maxHp)}</td>
           <td class="c-maxNm num" data-l="Max-Nm">${engNum(e.maxNm)}</td>
         </tr>${open ? `<tr class="eng-detail"><td colspan="8">${engDetailHtml(e)}</td></tr>` : ''}`;
     }).join('');
@@ -2289,26 +2289,26 @@
     if (!c) return '<p class="hint">Auto suchen, um alle möglichen Motoren mit dem Serienmotor zu vergleichen.</p>';
     const s = ENG.cars[c.id];
     const stock = s && s.stock ? ENG_BY_ID.get(s.stock) : null;
-    const base = stock ? { ps: stock.ps, nm: stock.nm, kg: stock.kg } : { ps: c.specs?.ps ?? null, nm: c.specs?.nm ?? null, kg: null };
+    const base = stock ? { hp: stock.hp, nm: stock.nm, kg: stock.kg } : { hp: c.specs?.hp ?? null, nm: c.specs?.nm ?? null, kg: null };
     const stockHtml = stock
       ? `<div class="eng-stock-card"><span class="lbl">Serienmotor (forza.net)</span>
           <b>${esc(stock.name)}</b> <span class="eng-asp">${esc(engAspText(stock))}</span>
-          <span class="eng-stock-vals">${engNum(stock.ps, 'PS')} · ${engNum(stock.nm, 'Nm')} · ${engNum(stock.kg, 'kg')}</span></div>`
+          <span class="eng-stock-vals">${engNum(stock.hp, 'hp')} · ${engNum(stock.nm, 'Nm')} · ${engNum(stock.kg, 'kg')}</span></div>`
       : `<div class="eng-stock-card"><span class="lbl">Serienmotor</span>
           ${c.specs ? `<b>${esc([c.specs.engine, c.specs.disp ? fmtN(c.specs.disp, 1) + ' l' : null, c.specs.asp].filter(Boolean).join(' · ') || 'Motor')}</b>
-          <span class="eng-stock-vals">${engNum(c.specs.ps, 'PS')} · ${engNum(c.specs.nm, 'Nm')} · Gewicht unbekannt</span>
+          <span class="eng-stock-vals">${engNum(c.specs.hp, 'hp')} · ${engNum(c.specs.nm, 'Nm')} · Gewicht unbekannt</span>
           <span class="hint">forza.net führt den Serienmotor dieses Autos nicht. Werte aus den Wiki-Fahrzeugdaten (Serienzustand, nicht speziell FH6).</span>` : '<span class="hint">Keine Angaben zum Serienmotor.</span>'}</div>`;
-    const swaps = (s ? s.swaps : []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort((a, b) => b.ps - a.ps);
+    const swaps = (s ? s.swaps : []).map((id) => ENG_BY_ID.get(id)).filter(Boolean).sort((a, b) => b.hp - a.hp);
     const wikiOnly = (CAR_WIKI_ONLY.get(c.id) || []).map((id) => ENG_BY_ID.get(id)).filter(Boolean);
     const row = (e) => `<tr>
         <th scope="row" data-l=""><button type="button" class="eng-car-link" data-eng-goto="${esc(e.id)}" title="Details zu diesem Motor">${esc(e.name)}</button><span class="eng-asp">${esc(engAspText(e))}</span></th>
-        <td class="num" data-l="PS">${engNum(e.ps)} ${engDelta(e.ps, base.ps)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
+        <td class="num" data-l="hp">${engNum(e.hp)} ${engDelta(e.hp, base.hp)}${e.diff ? ` <span class="eng-warn" title="${esc(engDiffNote(e))}">!</span>` : ''}</td>
         <td class="num" data-l="Nm">${engNum(e.nm)} ${engDelta(e.nm, base.nm)}</td>
         <td class="num" data-l="Gewicht">${engNum(e.kg, 'kg')} ${engDelta(e.kg, base.kg, 'kg', true)}</td>
         <td class="num" data-l="Preis">${e.price == null ? '<span class="eng-na">–</span>' : fullCR(e.price)}</td>
-        <td class="num" data-l="Max-PS">${engNum(e.maxPs)}</td>
+        <td class="num" data-l="Max-hp">${engNum(e.maxHp)}</td>
       </tr>`;
-    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">PS (± Serie)</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col">Max-PS</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
+    const table = (list) => `<div class="eng-scroll"><table class="eng-table eng-cmp"><thead><tr><th scope="col">Motor</th><th scope="col">hp (± Serie)</th><th scope="col">Nm (± Serie)</th><th scope="col">Gewicht (± Serie)</th><th scope="col">Preis</th><th scope="col">Max-hp</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
     return `
       <div class="eng-car-head">
         <button type="button" class="code-thumb media" data-eng-car="${esc(c.id)}" aria-label="Details: ${esc(carTitle(c))}">${imgHtml(c)}</button>
@@ -2355,13 +2355,13 @@
           <div class="field"><label for="engCyl">Zylinder</label><select id="engCyl"><option value="">Alle</option>${opt(cyls.map((n) => [n, n]), engState.cyl)}</select></div>
         </div>
         <div class="code-row eng-ps-row">
-          <div class="field"><label for="engPsFrom">PS von</label><input id="engPsFrom" type="number" inputmode="numeric" min="0" max="5000" placeholder="z. B. 300" value="${esc(engState.psFrom)}"></div>
-          <div class="field"><label for="engPsTo">bis</label><input id="engPsTo" type="number" inputmode="numeric" min="0" max="5000" placeholder="z. B. 600" value="${esc(engState.psTo)}"></div>
-          <div class="field"><span class="lbl">PS-Bereich gilt für</span><span class="seg">${seg('eng-basis', [['stock', 'Serien-PS'], ['max', 'Max-PS']], engState.basis)}</span></div>
+          <div class="field"><label for="engHpFrom">hp von</label><input id="engHpFrom" type="number" inputmode="numeric" min="0" max="5000" placeholder="z. B. 300" value="${esc(engState.hpFrom)}"></div>
+          <div class="field"><label for="engHpTo">bis</label><input id="engHpTo" type="number" inputmode="numeric" min="0" max="5000" placeholder="z. B. 600" value="${esc(engState.hpTo)}"></div>
+          <div class="field"><span class="lbl">hp-Bereich gilt für</span><span class="seg">${seg('eng-basis', [['stock', 'Serien-hp'], ['max', 'Max-hp']], engState.basis)}</span></div>
         </div>`;
     return {
       lead: 'Motor-Swaps: alle Motoren mit Leistung, Gewicht, Preis und Upgrades – und welche Autos welchen Motor bekommen können.',
-      foot: 'forza.net gilt für die Zuordnung Auto ↔ Motor sowie PS und Nm. Gewicht, Preis, Max-Werte und Upgrades stammen aus dem Forza-Wiki (umgerechnet von hp, lb-ft und lb). Weichen die Quellen ab, steht ein gelbes Ausrufezeichen dabei. Beides wird täglich neu eingelesen.',
+      foot: 'forza.net gilt für die Zuordnung Auto ↔ Motor sowie hp und Nm. Gewicht, Preis, Max-Werte und Upgrades stammen aus dem Forza-Wiki. Leistung in hp wie in den Quellen, Drehmoment und Gewicht umgerechnet von lb-ft und lb. Weichen die Quellen ab, steht ein gelbes Ausrufezeichen dabei. Beides wird täglich neu eingelesen.',
       src: [],
       html: `
       <div class="panel code-filters">
@@ -2462,7 +2462,7 @@
       if (ec) { openDetail(ec.dataset.engCar); return; }
       const eg = e.target.closest('[data-eng-goto]');
       if (eg) {
-        Object.assign(engState, { view: 'engine', open: eg.dataset.engGoto, q: '', asp: '', layout: '', cyl: '', psFrom: '', psTo: '' });
+        Object.assign(engState, { view: 'engine', open: eg.dataset.engGoto, q: '', asp: '', layout: '', cyl: '', hpFrom: '', hpTo: '' });
         renderTuning(`[data-eng-open="${eg.dataset.engGoto}"]`);
         const row = $(`[data-eng-open="${eg.dataset.engGoto}"]`, v);
         if (row) row.scrollIntoView({ block: 'start' });
@@ -2501,8 +2501,8 @@
         codeTimer = setTimeout(refreshMeta, 150);
         return;
       }
-      if (['engQ', 'engPsFrom', 'engPsTo'].includes(e.target.id)) {
-        engState[{ engQ: 'q', engPsFrom: 'psFrom', engPsTo: 'psTo' }[e.target.id]] = e.target.value.trim();
+      if (['engQ', 'engHpFrom', 'engHpTo'].includes(e.target.id)) {
+        engState[{ engQ: 'q', engHpFrom: 'hpFrom', engHpTo: 'hpTo' }[e.target.id]] = e.target.value.trim();
         clearTimeout(codeTimer);
         codeTimer = setTimeout(() => refreshEng(), 150);
         return;
