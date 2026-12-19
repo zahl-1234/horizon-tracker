@@ -18,6 +18,8 @@
   --wish: #fb7185;
   --photo: #60a5fa;
   --tune: #fbbf24;
+  --spin: #fb923c;
+  --sspin: #c084fc;
   --radius: 10px;
   --topbar: 56px;
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -234,6 +236,14 @@ a { color: inherit; }
 .media .marks .ic { width: 13px; height: 13px; }
 .media .marks .m-photo { color: var(--photo); }
 .media .marks .m-tune { color: var(--tune); }
+/* Wheelspin in der Car Mastery: Glücksrad = Wheelspin, Rad mit Stern = Super Wheelspin */
+.media .m-spin, .spin-line .m-spin { color: var(--spin); }
+.media .m-sspin, .spin-line .m-sspin { color: var(--sspin); }
+.media .marks .m-spin .ic, .media .marks .m-sspin .ic { width: 15px; height: 15px; }
+.spin-line { display: flex; align-items: center; gap: 6px; }
+.spin-line .m-spin, .spin-line .m-sspin { display: inline-flex; }
+.spin-line .ic { width: 17px; height: 17px; }
+.fhint { margin: 8px 0 0; }
 .noimg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--dim); font-size: 12px; }
 .noimg .ic { width: 34px; height: 34px; stroke-width: 1.5; }
 .media.broken img { display: none; }

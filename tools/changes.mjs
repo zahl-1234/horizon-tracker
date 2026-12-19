@@ -1,4 +1,4 @@
-// Änderungen zwischen altem und neuem Datenstand für die News (Autos, Motor-Swaps, Playlist).
+// Änderungen zwischen altem und neuem Datenstand für die News (Autos, Motor-Swaps, Playlist, Wheelspins in der Car Mastery).
 // Reine Vergleichsfunktionen ohne Netz und Dateien. Jede liefert eine Meldung oder null (nichts geändert).
 
 const carLabel = (c) => `${c.year ?? ''} ${c.make} ${c.model}`.trim();
@@ -94,4 +94,18 @@ export function diffPlaylist(oldSeries, series) {
   }
   if (!newSeries.length && !newSeasons.length && !tasks.length) return null;
   return { kind: 'playlist', series: newSeries, seasons: newSeasons, tasks };
+}
+
+// Car Mastery: Autos, deren Wheelspin-Angabe neu ist, sich geändert hat oder weggefallen ist.
+// „Jetzt unbekannt“ ist keine Änderung (die Quelle führt das Auto dann nur nicht mehr).
+export function diffMastery(old, spins, unknown, carsById) {
+  if (!old || !old.spins) return null;
+  const unk = new Set(unknown);
+  const cars = [];
+  for (const id of new Set([...Object.keys(spins), ...Object.keys(old.spins)])) {
+    const a = old.spins[id] || '', b = spins[id] || '';
+    if (a === b || (unk.has(id) && !b) || !carsById.has(id)) continue;
+    cars.push({ id, t: carLabel(carsById.get(id)), a, b });
+  }
+  return cars.length ? { kind: 'mastery', cars } : null;
 }

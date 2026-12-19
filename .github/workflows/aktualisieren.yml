@@ -1,6 +1,7 @@
 # Horizon Tracker – Daten automatisch aktualisieren und auf GitHub Pages veröffentlichen
 # - stündlich: News (Steam-Meldungen)
-# - täglich um 04:17 UTC: komplett (Autoliste, Festival Playlist, News)
+# - täglich einmal komplett (Autoliste, Playlist, Motoren, Car Mastery, News): beim ersten Lauf nach 04:00 UTC.
+#   GitHub lässt viele geplante Läufe ausfallen, deshalb zählt der letzte Stand und nicht die Uhrzeit.
 # - von Hand („Run workflow“): wahlweise komplett
 # - bei jeder Änderung am Code: nur neu veröffentlichen
 name: Aktualisieren und veröffentlichen
@@ -42,7 +43,11 @@ jobs:
       - name: Daten holen
         if: github.event_name != 'push'
         run: |
-          if { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.komplett }}" = "true" ]; } || [ "$(date -u +%H)" = "04" ]; then
+          letzte=$(grep -o '"updated":"[^"]*"' daten/autos.js | head -n 1 | cut -d '"' -f 4)
+          jetzt=$(date -u +%s)
+          faellig=$(date -u -d "$(date -u +%F) 04:00" +%s)
+          stand=$(date -u -d "${letzte:-1970-01-01}" +%s)
+          if { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.komplett }}" = "true" ]; } || { [ "$jetzt" -ge "$faellig" ] && [ "$stand" -lt "$faellig" ]; }; then
             node tools/update.mjs
           else
             node tools/update.mjs --nur-news

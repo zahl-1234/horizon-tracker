@@ -9,10 +9,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { loadPlaylist } from './playlist.mjs';
-import { diffCars, diffEngines, diffPlaylist } from './changes.mjs';
+import { diffCars, diffEngines, diffMastery, diffPlaylist } from './changes.mjs';
 import { loadSteamNews } from './news.mjs';
 import { loadTunes, TUNE_SHEET_URL } from './tunes.mjs';
 import { loadEngines, ENGINES_FORZA_URL, ENGINES_WIKI_URL } from './engines.mjs';
+import { loadMastery, MASTERY_URL } from './mastery.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'daten');
@@ -22,6 +23,7 @@ const PLAYLIST_FILE = path.join(DATA_DIR, 'playlist.js');
 const NEWS_FILE = path.join(DATA_DIR, 'news.js');
 const TUNES_FILE = path.join(DATA_DIR, 'tunes.js');
 const ENGINES_FILE = path.join(DATA_DIR, 'motoren.js');
+const MASTERY_FILE = path.join(DATA_DIR, 'mastery.js');
 
 const UA = 'HorizonTracker/1.0 (privater Sammlungs-Tracker)';
 const FORZA_PAYLOAD = 'https://forza.net/de-DE/fh6cars/_payload.json';
@@ -482,25 +484,25 @@ async function readOldData() {
 async function main() {
   console.log('Horizon Tracker – Autoliste aktualisieren\n');
 
-  process.stdout.write('1/9  forza.net lesen … ');
+  process.stdout.write('1/10  forza.net lesen … ');
   const fz = await loadForza();
   console.log(`${fz.length} Autos`);
 
-  process.stdout.write('2/9  Wiki-Liste lesen … ');
+  process.stdout.write('2/10  Wiki-Liste lesen … ');
   const wiki = await loadWikiList();
   console.log(`${wiki.length} Einträge`);
 
-  process.stdout.write('3/9  forza.net und Wiki abgleichen … ');
+  process.stdout.write('3/10  forza.net und Wiki abgleichen … ');
   const { result, unusedWiki } = matchCars(fz, wiki);
   console.log(`${result.size} von ${fz.length} zugeordnet`);
 
-  process.stdout.write('4/9  Bilder, Series und Fahrzeugdaten aus dem Wiki holen … ');
+  process.stdout.write('4/10  Bilder, Series und Fahrzeugdaten aus dem Wiki holen … ');
   const pageInfo = await loadWikiPages([...new Set([...result.values()].map((w) => w.page))]);
   const files = [...new Set([...pageInfo.values()].map((i) => i.image).filter(Boolean))];
   const imgUrls = await loadImageUrls(files);
   console.log(`${imgUrls.size} Bilder gefunden`);
 
-  process.stdout.write('5/9  Datei schreiben … ');
+  process.stdout.write('5/10  Datei schreiben … ');
   const old = await readOldData();
   const oldCars = old?.cars || [];
   const oldById = new Map(oldCars.map((c) => [c.id, c]));
@@ -575,7 +577,7 @@ async function main() {
   if (carEv) events.push(carEv);
 
   // Festival Playlist (alle Seasons, auch künftige). Ein Fehler hier stoppt die Autoliste nicht.
-  process.stdout.write('6/9  Festival Playlist von forza.net holen … ');
+  process.stdout.write('6/10  Festival Playlist von forza.net holen … ');
   try {
     const oldPl = await readDataFile(PLAYLIST_FILE, 'HT_PLAYLIST');
     const playlist = await loadPlaylist(getJson, cars);
@@ -622,7 +624,7 @@ async function main() {
   await writeFile(REPORT_FILE, lines.join('\n') + '\n', 'utf8');
 
   // Tune-Codes aus LogikJs öffentlicher Tabelle (mit Tunername und Link zur Quelle)
-  process.stdout.write('7/9  Tune-Codes (LogikJ-Tabelle) holen … ');
+  process.stdout.write('7/10  Tune-Codes (LogikJ-Tabelle) holen … ');
   try {
     const { tunes, tabs } = await loadTunes(getText, cars);
     const payload = { source: TUNE_SHEET_URL, tabs, tunes };
@@ -638,7 +640,7 @@ async function main() {
   }
 
   // Motor-Swaps: forza.net (welches Auto welchen Motor) + Wiki (Gewicht, Preis, Max-Leistung, Upgrades)
-  process.stdout.write('8/9  Motor-Swaps (forza.net + Wiki) holen … ');
+  process.stdout.write('8/10  Motor-Swaps (forza.net + Wiki) holen … ');
   try {
     const res = await loadEngines(getJson, cars);
     const payload = { stand: res.stand, sources: { forza: ENGINES_FORZA_URL, wiki: ENGINES_WIKI_URL }, engines: res.engines, cars: res.cars, wikiOnly: res.wikiOnly };
@@ -653,7 +655,22 @@ async function main() {
     console.log('übersprungen (' + err.message + ')');
   }
 
-  process.stdout.write('9/9  News (Steam + Änderungen) … ');
+  // Car Mastery: welche Autos einen Wheelspin / Super Wheelspin im Mastery-Baum haben (nur diese Angabe)
+  process.stdout.write('9/10  Wheelspins in der Car Mastery holen … ');
+  try {
+    const { spins, unknown, unmatched } = await loadMastery(getJson, cars);
+    const payload = { source: MASTERY_URL, spins, unknown };
+    const oldMas = await readDataFile(MASTERY_FILE, 'HT_MASTERY');
+    const same = oldMas && JSON.stringify({ source: oldMas.source, spins: oldMas.spins, unknown: oldMas.unknown }) === JSON.stringify(payload);
+    const masEv = same ? null : diffMastery(oldMas, spins, unknown, new Map(cars.map((c) => [c.id, c])));
+    if (!same) await writeFile(MASTERY_FILE, '// Automatisch erzeugt von tools/update.mjs – nicht von Hand bearbeiten.\nwindow.HT_MASTERY = ' + JSON.stringify({ updated: new Date().toISOString(), ...payload }) + ';\n', 'utf8');
+    if (masEv) events.push(masEv);
+    console.log(`${Object.keys(spins).length} Autos mit Wheelspin, ${unknown.length} ohne Angabe${same ? ', unverändert' : ''}${unmatched.length ? ` (nicht zugeordnet: ${unmatched.join(', ')})` : ''}`);
+  } catch (err) {
+    console.log('übersprungen (' + err.message + ')');
+  }
+
+  process.stdout.write('10/10  News (Steam + Änderungen) … ');
   await updateNews(events);
 
   console.log(`\n${cars.length} Autos gespeichert.`);
@@ -666,7 +683,7 @@ async function main() {
 // News für den Feed: offizielle Steam-Meldungen + eigene Meldungen über Änderungen an Autos, Motor-Swaps und
 // Playlist (Verlauf bleibt erhalten, die letzten 60). Ältere Dateien hatten nur „cars“ – die werden übernommen.
 const NEWS_KEEP = 60;
-const KIND_NAME = { cars: 'Autos', engines: 'Motor-Swaps', playlist: 'Playlist' };
+const KIND_NAME = { cars: 'Autos', engines: 'Motor-Swaps', playlist: 'Playlist', mastery: 'Car Mastery' };
 async function updateNews(newEvents = []) {
   try {
     const oldNews = await readOldNews();

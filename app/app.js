@@ -42,6 +42,8 @@
     copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
     note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
+    spin: '<circle cx="12" cy="12" r="10"/><path d="M12 12h10a10 10 0 0 1-2.93 7.07ZM12 12v10a10 10 0 0 1-7.07-2.93ZM12 12H2a10 10 0 0 1 2.93-7.07ZM12 12V2a10 10 0 0 1 7.07 2.93Z" fill="currentColor" stroke="none"/>',
+    superspin: '<circle cx="12" cy="12" r="10"/><path d="m12 5.2 2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="currentColor" stroke="none"/>',
   };
   const icon = (name) =>
     `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -87,7 +89,7 @@
   const STORE_KEY = 'horizonTracker.v1';
   const defaultFilters = () => ({
     q: '', sort: 'default', min: null, max: null,
-    status: 'all', photo: 'all', tune: 'all',
+    status: 'all', photo: 'all', tune: 'all', mastery: 'all',
     classes: [], rarities: [], makes: [], types: [], countries: [], decades: [], tags: [],
   });
 
@@ -245,6 +247,16 @@
     return isFinite(n) ? Math.round(n) : NaN;
   }
 
+  // Wheelspins in der Car Mastery (daten/mastery.js): 'w' = Wheelspin, 's' = Super Wheelspin, 'ws' = beides, '' = keiner
+  const MASTERY = window.HT_MASTERY && window.HT_MASTERY.spins ? window.HT_MASTERY : null;
+  const MASTERY_UNKNOWN = new Set(MASTERY ? MASTERY.unknown || [] : []);
+  const carSpin = (id) => (MASTERY && MASTERY.spins[id]) || '';
+  const spinText = (v) => [v.includes('w') ? 'Wheelspin' : '', v.includes('s') ? 'Super Wheelspin' : ''].filter(Boolean).join(' + ');
+  const spinMarks = (id) => {
+    const v = carSpin(id);
+    return `${v.includes('s') ? `<span class="m-sspin" role="img" aria-label="Super Wheelspin in der Car Mastery" title="Super Wheelspin in der Car Mastery">${icon('superspin')}</span>` : ''}${v.includes('w') ? `<span class="m-spin" role="img" aria-label="Wheelspin in der Car Mastery" title="Wheelspin in der Car Mastery">${icon('spin')}</span>` : ''}`;
+  };
+
   function matches(c, f = filters) {
     if (f.q) {
       const terms = fold(f.q).split(/\s+/).filter(Boolean);
@@ -258,6 +270,10 @@
     if (f.photo === 'no' && s.photo) return false;
     if (f.tune === 'stock' && !(s.owned && !s.tuned)) return false;
     if (f.tune === 'tuned' && !(s.owned && s.tuned)) return false;
+    if (MASTERY && f.mastery !== 'all') {
+      const sp = carSpin(c.id);
+      if (f.mastery === 'any' ? !sp : !sp.includes(f.mastery)) return false;
+    }
     if (f.classes.length && !f.classes.includes(c.cls)) return false;
     if (f.rarities.length && !f.rarities.includes(c.rarity)) return false;
     if (f.makes.length && !f.makes.includes(c.make)) return false;
@@ -294,12 +310,13 @@
     return arr;
   }
 
+  const SINGLE_FILTERS = ['status', 'photo', 'tune', ...(MASTERY ? ['mastery'] : [])];
   const LIST_FILTERS = ['classes', 'rarities', 'makes', 'types', 'countries', 'decades', 'tags'];
   function activeFilterCount() {
     let n = 0;
     if (filters.q) n++;
     if (filters.min != null || filters.max != null) n++;
-    for (const k of ['status', 'photo', 'tune']) if (filters[k] !== 'all') n++;
+    for (const k of SINGLE_FILTERS) if (filters[k] !== 'all') n++;
     for (const k of LIST_FILTERS) n += filters[k].length;
     return n;
   }
@@ -338,6 +355,7 @@
     status: { label: 'Status', opts: [['all', 'Alle'], ['owned', 'Im Besitz'], ['missing', 'Fehlend'], ['wish', 'Wunschliste']] },
     photo: { label: 'Fotografiert', opts: [['all', 'Alle'], ['yes', 'Fotografiert'], ['no', 'Nicht fotografiert']] },
     tune: { label: 'Tuning', opts: [['all', 'Alle'], ['stock', 'Serie'], ['tuned', 'Getunt']] },
+    mastery: { label: 'Car Mastery', opts: [['all', 'Alle'], ['any', 'Mit Wheelspin'], ['w', 'Wheelspin'], ['s', 'Super Wheelspin']], hint: 'Autos, die einen Wheelspin geben, wenn du ihn in ihrer Car Mastery freischaltest. „Mit Wheelspin“ zeigt beide Arten.' },
   };
   const PRICE_PRESETS = [
     ['Unter 50K', null, 49999], ['50K–250K', 50000, 250000], ['250K–1M', 250000, 1000000], ['Über 1M', 1000001, null],
@@ -347,7 +365,7 @@
     const g = SINGLE[key];
     return `<div class="fgroup"><h3>${g.label}</h3><div class="chips">${g.opts
       .map(([v, l]) => `<button type="button" class="chip" data-single="${key}" data-v="${v}" aria-pressed="${filters[key] === v}">${l}</button>`)
-      .join('')}</div></div>`;
+      .join('')}</div>${g.hint ? `<p class="hint fhint">${esc(g.hint)}</p>` : ''}</div>`;
   }
 
   function chipGroup(key, labelFn) {
@@ -398,6 +416,7 @@
       ${singleGroup('status')}
       ${singleGroup('photo')}
       ${singleGroup('tune')}
+      ${MASTERY ? singleGroup('mastery') : ''}
       ${chipGroup('classes', (v) => `<span class="cls-letter cls-${v}">${v}</span>`)}
       ${chipGroup('rarities', (v) => rarityHtml(v))}
       ${chipGroup('tags')}
@@ -487,7 +506,7 @@
       <button type="button" class="card-open" data-act="open" aria-label="Details: ${esc(carTitle(c))} ${esc(c.year)}">
         <span class="media">
           ${imgHtml(c)}
-          <span class="marks">${s.photo ? `<span class="m-photo" title="Fotografiert">${icon('camera')}</span>` : ''}${s.owned && s.tuned ? `<span class="m-tune" title="Getunt">${icon('wrench')}</span>` : ''}</span>
+          <span class="marks">${spinMarks(c.id)}${s.photo ? `<span class="m-photo" title="Fotografiert">${icon('camera')}</span>` : ''}${s.owned && s.tuned ? `<span class="m-tune" title="Getunt">${icon('wrench')}</span>` : ''}</span>
           <span class="owned-mark" title="Im Besitz">${icon('check')}</span>
           ${classBadge(c)}
           ${store.settings.showPrices && p != null ? `<span class="price">${shortCR(p)} CR</span>` : ''}
@@ -532,8 +551,8 @@
     const chips = [];
     const add = (label, patch) => chips.push({ label, patch });
     if (filters.q) add(`Suche: „${filters.q}“`, { q: '' });
-    for (const k of ['status', 'photo', 'tune']) {
-      if (filters[k] !== 'all') add(SINGLE[k].opts.find(([v]) => v === filters[k])[1], { [k]: 'all' });
+    for (const k of SINGLE_FILTERS) {
+      if (filters[k] !== 'all') add((k === 'mastery' ? 'Car Mastery: ' : '') + SINGLE[k].opts.find(([v]) => v === filters[k])[1], { [k]: 'all' });
     }
     if (filters.min != null || filters.max != null) {
       add(`Preis: ${filters.min != null ? shortCR(filters.min) : '0'} – ${filters.max != null ? shortCR(filters.max) : '∞'}`, { min: null, max: null });
@@ -641,6 +660,7 @@
           <div><span>Land</span><b>${esc(c.country || '–')}</b></div>
           <div><span>Im Spiel seit</span><b>${esc(seriesText(c))}</b></div>
           <div><span>Laut forza.net</span><b>${esc([c.fzCollection, c.addon].filter(Boolean).join(' · ') || '–')}</b></div>
+          ${MASTERY ? `<div class="wide"><span>Wheelspin in der Car Mastery (<a class="ext" href="${esc(MASTERY.source)}" target="_blank" rel="noopener noreferrer">Mastery Explorer</a>)</span><b class="spin-line">${carSpin(id) ? `${spinMarks(id)}${esc(spinText(carSpin(id)))}` : MASTERY_UNKNOWN.has(id) ? 'Keine Angabe in der Quelle' : 'Keiner'}</b></div>` : ''}
           <div class="wide"><span>So bekommst du es (Wiki)</span><b>${esc(c.how || 'Keine Angabe im Wiki')}</b></div>
         </div>
         <h3>Grunddaten</h3>
@@ -1578,6 +1598,21 @@
           + newsSec('Geänderte Aufgaben', tasks.map((x) => `<b>${esc(where(x))}</b>: ${[x.add.length ? `neu: ${esc(x.add.join(', '))}` : '', x.del.length ? `entfällt: ${esc(x.del.join(', '))}` : ''].filter(Boolean).join(' · ')}`)),
       };
     }
+    if (e.kind === 'mastery') {
+      const cars = (e.cars || []).filter((x) => BY_ID.has(x.id));
+      if (!cars.length) return null;
+      const fresh = cars.filter((x) => !x.a);
+      const changed = cars.filter((x) => x.a);
+      const parts = [];
+      if (fresh.length) parts.push(`${fresh.length} ${fresh.length === 1 ? 'Auto' : 'Autos'} neu mit Wheelspin`);
+      if (changed.length) parts.push(`${changed.length} ${changed.length === 1 ? 'Angabe' : 'Angaben'} geändert`);
+      return {
+        ...base,
+        title: `Car Mastery: ${parts.join(' · ')}`,
+        body: () => newsSec(changed.length ? 'Neu' : '', fresh.map((x) => `${carButton(x.id, x.t)}: ${esc(spinText(x.b))}`))
+          + newsSec(fresh.length ? 'Geändert' : '', changed.map((x) => `${carButton(x.id, x.t)}: ${esc(spinText(x.a))} → ${esc(spinText(x.b) || 'keiner')}`)),
+      };
+    }
     return null;
   }
 
@@ -1651,7 +1686,7 @@
     return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  const NEWS_KIND = { steam: 'Offiziell (Steam)', cars: 'Autos', engines: 'Motor-Swaps', playlist: 'Playlist', series: 'Neue Series', season: 'Neue Season', ending: 'Endet bald' };
+  const NEWS_KIND = { steam: 'Offiziell (Steam)', cars: 'Autos', engines: 'Motor-Swaps', playlist: 'Playlist', mastery: 'Car Mastery', series: 'Neue Series', season: 'Neue Season', ending: 'Endet bald' };
 
   function openNews() {
     const st = newsState();
@@ -1676,7 +1711,7 @@
             ${it.link ? `<a class="news-link" href="${it.link}" data-close>Zum Season-Bereich</a>` : ''}
             ${it.tune ? `<a class="news-link" href="#tuning" data-news-tune="${esc(it.tune)}" data-close>Zum Motoren-Bereich</a>` : ''}
           </li>`).join('')}</ul>` : '<p class="hint">Noch keine Meldungen.</p>'}
-        <p class="hint news-foot">Steam-Meldungen${N?.updated ? ` vom ${esc(new Date(N.updated).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} Uhr` : ''} – ${ONLINE ? 'neue kommen stündlich automatisch' : 'neue holt „Liste aktualisieren.cmd“'}. Änderungen an Autos, Motor-Swaps und Playlist kommen mit der täglichen Aktualisierung (gegen 5 Uhr). Season-Meldungen kommen live aus dem Season-Bereich. Texte der offiziellen Meldungen auf Englisch.</p>
+        <p class="hint news-foot">Steam-Meldungen${N?.updated ? ` vom ${esc(new Date(N.updated).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))} Uhr` : ''} – ${ONLINE ? 'neue kommen mehrmals täglich automatisch' : 'neue holt „Liste aktualisieren.cmd“'}. Änderungen an Autos, Motor-Swaps, Playlist und Car Mastery kommen mit der täglichen Aktualisierung (meist vormittags). Season-Meldungen kommen live aus dem Season-Bereich. Texte der offiziellen Meldungen auf Englisch.</p>
       </div>`;
     // Alles, was jetzt angezeigt wird, gilt als gelesen; alte Einträge aus dem Speicher räumen
     const ids = new Set(items.map((it) => it.id));
