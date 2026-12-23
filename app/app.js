@@ -394,6 +394,12 @@
     const sb = $('#sidebar');
     const keepScroll = sb.scrollTop;
     const searchVals = Object.fromEntries($$('[data-listsearch]', sb).map((i) => [i.dataset.listsearch, i.value]));
+    // Der Filter wird komplett neu aufgebaut: Scrollposition der Listen (Marke, Typ, Land) und Fokus merken
+    const listScroll = Object.fromEntries($$('[data-list]', sb).map((g) => [g.dataset.list, $('.checklist', g).scrollTop]));
+    const active = document.activeElement;
+    const focusSel = active && sb.contains(active)
+      ? Object.entries(active.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}="${CSS.escape(v)}"]`).join('')
+      : '';
     const n = activeFilterCount();
     sb.innerHTML = `
       <div class="side-head"><h2>Filter</h2><button type="button" class="link-btn" data-act="reset-filters" ${n ? '' : 'disabled'}>Alle zurücksetzen</button></div>
@@ -428,6 +434,12 @@
       const inp = $(`[data-listsearch="${k}"]`, sb);
       if (inp && v) { inp.value = v; filterChecklist(k, v); }
     }
+    for (const [k, top] of Object.entries(listScroll)) {
+      const list = $(`[data-list="${k}"] .checklist`, sb);
+      if (list) list.scrollTop = top;
+    }
+    const again = focusSel ? $(focusSel, sb) : null;
+    if (again) again.focus({ preventScroll: true });
     sb.scrollTop = keepScroll;
   }
 
