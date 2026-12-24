@@ -257,10 +257,13 @@
     return `${v.includes('s') ? `<span class="m-sspin" role="img" aria-label="Super Wheelspin in der Car Mastery" title="Super Wheelspin in der Car Mastery">${icon('superspin')}</span>` : ''}${v.includes('w') ? `<span class="m-spin" role="img" aria-label="Wheelspin in der Car Mastery" title="Wheelspin in der Car Mastery">${icon('spin')}</span>` : ''}`;
   };
 
+  // Komma trennt mehrere Suchen („Supra, Skyline“ = beide zeigen); innerhalb einer Suche muss jedes Wort passen
+  const searchTerms = (q) => fold(q).split(',').map((p) => p.split(/\s+/).filter(Boolean)).filter((p) => p.length);
+
   function matches(c, f = filters) {
     if (f.q) {
-      const terms = fold(f.q).split(/\s+/).filter(Boolean);
-      if (!terms.every((t) => c._s.includes(t))) return false;
+      const searches = searchTerms(f.q);
+      if (searches.length && !searches.some((words) => words.every((w) => c._s.includes(w)))) return false;
     }
     const s = st(c.id);
     if (f.status === 'owned' && !s.owned) return false;
